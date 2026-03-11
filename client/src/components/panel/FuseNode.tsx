@@ -6,7 +6,7 @@ import { FuseModal } from './FuseModal';
 import { SocketChain } from './SocketChain';
 import { HardwiredDeviceList } from '../device/HardwiredDeviceList';
 import { useUpdateFuse, useDeleteFuse } from '@/hooks';
-import { Grid3x3 } from 'lucide-react';
+import { Grid3x3, AlertTriangle } from 'lucide-react';
 
 interface FuseNodeProps {
   fuse: FuseWithSockets;
@@ -37,6 +37,8 @@ export function FuseNode({ fuse, panelId, onNavigateToSubPanel }: FuseNodeProps)
   });
 
   const typeColor = FUSE_TYPE_COLORS[fuse.type as keyof typeof FUSE_TYPE_COLORS] || '#6B7280';
+  const isOverloaded = load.status === 'danger' && load.loadPercentage > 100;
+  const isWarning = load.status === 'warning' || (load.status === 'danger' && load.loadPercentage <= 100);
 
   const handleUpdate = async (data: UpdateFuseInput) => {
     await updateFuse.mutateAsync({ id: fuse.id, data });
@@ -72,10 +74,11 @@ export function FuseNode({ fuse, panelId, onNavigateToSubPanel }: FuseNodeProps)
       {/* Fuse Node */}
       <div
         ref={setNodeRef}
-        className={`relative bg-white rounded-lg shadow-sm cursor-pointer transition-all hover:shadow-md border
+        className={`relative rounded-lg shadow-sm cursor-pointer transition-all hover:shadow-md border
           ${!fuse.isActive ? 'opacity-60' : ''}
           ${hasSubPanel ? 'border-l-4 border-l-purple-500' : ''}
           ${isOver ? 'ring-2 ring-orange-500' : ''}
+          ${isOverloaded ? 'bg-red-50 border-red-300 ring-1 ring-red-200' : isWarning ? 'bg-amber-50 border-amber-200' : 'bg-white'}
         `}
         style={{ width: '160px' }}
         onClick={handleFuseClick}
@@ -158,7 +161,8 @@ export function FuseNode({ fuse, panelId, onNavigateToSubPanel }: FuseNodeProps)
                   }}
                 />
               </div>
-              <div className="text-[10px] text-gray-500 mt-0.5">
+              <div className={`text-[10px] mt-0.5 flex items-center gap-0.5 ${isOverloaded ? 'text-red-600 font-bold' : isWarning ? 'text-amber-600 font-medium' : 'text-gray-500'}`}>
+                {isOverloaded && <AlertTriangle size={10} className="flex-shrink-0" />}
                 {formatWattage(load.totalWattage)} ({Math.round(load.loadPercentage)}%)
               </div>
             </div>

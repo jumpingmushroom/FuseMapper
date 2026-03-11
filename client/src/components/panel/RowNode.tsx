@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { RowWithFuses, UpdateRowInput } from '@fusemapper/shared';
-import { Edit2, ChevronDown, ChevronRight } from 'lucide-react';
+import { calculateLoad } from '@fusemapper/shared';
+import { Edit2, ChevronDown, ChevronRight, AlertTriangle } from 'lucide-react';
 import { FuseNode } from './FuseNode';
 import { RowModal } from './RowModal';
 import { useUpdateRow, useDeleteRow } from '@/hooks';
@@ -59,6 +60,19 @@ export function RowNode({ row, panelId, onNavigateToSubPanel, isCollapsed = fals
   const emptySlots = Math.max(0, row.maxFuses - totalCount);
   const totalWattage = calculateRowWattage(row);
 
+  // Check if any fuse in the row is overloaded
+  const hasOverloadedFuse = row.fuses.some(fuse => {
+    if (fuse.type === 'SPD' || !fuse.amperage) return false;
+    const load = calculateLoad({
+      fuseId: fuse.id,
+      amperage: fuse.amperage,
+      sockets: fuse.sockets || [],
+      junctionBoxes: fuse.junctionBoxes,
+      hardwiredDevices: fuse.hardwiredDevices,
+    });
+    return load.loadPercentage > 100;
+  });
+
   // Build count display string
   const countDisplay = () => {
     const parts: string[] = [];
@@ -97,8 +111,13 @@ export function RowNode({ row, panelId, onNavigateToSubPanel, isCollapsed = fals
 
           {/* Summary when collapsed */}
           {isCollapsed && (
-            <span className="text-xs text-gray-600 font-medium">
+            <span className="text-xs text-gray-600 font-medium flex items-center gap-1">
               • {totalWattage.toLocaleString()}W total
+              {hasOverloadedFuse && (
+                <span className="inline-flex items-center gap-0.5 text-red-600" title="Contains overloaded fuse(s)">
+                  <AlertTriangle size={12} />
+                </span>
+              )}
             </span>
           )}
         </div>

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Zap, MapPin, Trash2, Edit2, LayoutGrid } from 'lucide-react';
+import { Plus, Zap, MapPin, Trash2, LayoutGrid } from 'lucide-react';
 import { usePanels, useCreatePanel, useDeletePanel } from '@/hooks';
 import { Button, Card, CardBody, Modal, Input, Select } from '@/components/ui';
 import { COMMON_AMPERAGES } from '@fusemapper/shared';
@@ -90,23 +90,25 @@ export function Dashboard() {
               0
             ) || 0;
 
+            const isSubPanel = !!(panel as any).parentFuseId;
+
             return (
               <Card key={panel.id} className="hover:shadow-md transition-shadow">
                 <CardBody>
                   <div className="flex items-start justify-between mb-4">
-                    <div className="p-3 bg-blue-100 rounded-lg">
-                      <LayoutGrid size={24} className="text-blue-600" />
+                    <div className="p-3 bg-blue-100 rounded-lg" style={isSubPanel ? { backgroundColor: '#F3E8FF' } : undefined}>
+                      <LayoutGrid size={24} className={isSubPanel ? 'text-purple-600' : 'text-blue-600'} />
                     </div>
-                    <div className="flex gap-1">
-                      <Link
-                        to={`/panels/${panel.id}`}
-                        className="p-2 text-gray-400 hover:text-blue-600 hover:bg-gray-100 rounded-lg"
-                      >
-                        <Edit2 size={18} />
-                      </Link>
+                    <div className="flex items-center gap-1">
+                      {isSubPanel && (
+                        <span className="text-xs bg-purple-100 text-purple-700 px-2 py-1 rounded-full font-medium">
+                          Sub-panel
+                        </span>
+                      )}
                       <button
                         onClick={() => setDeleteTarget(panel.id)}
                         className="p-2 text-gray-400 hover:text-red-600 hover:bg-gray-100 rounded-lg"
+                        aria-label="Delete panel"
                       >
                         <Trash2 size={18} />
                       </button>

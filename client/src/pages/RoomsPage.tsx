@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Plus, Trash2, Edit2, Home } from 'lucide-react';
-import { useRooms, useCreateRoom, useUpdateRoom, useDeleteRoom } from '@/hooks';
+import { Plus, Trash2, Edit2, Home, ChevronDown, ChevronRight, Search } from 'lucide-react';
+import { useRooms, useRoom, useCreateRoom, useUpdateRoom, useDeleteRoom } from '@/hooks';
 import { Button, Card, CardBody, Modal, Input } from '@/components/ui';
 
 const DEFAULT_COLORS = [
@@ -18,6 +18,9 @@ export function RoomsPage() {
   const [editingRoom, setEditingRoom] = useState<{ id: string; name: string; color: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
   const [formData, setFormData] = useState({ name: '', color: '#3B82F6' });
+  const [expandedRoom, setExpandedRoom] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const { data: expandedRoomData } = useRoom(expandedRoom);
 
   const openCreateModal = () => {
     setEditingRoom(null);
@@ -89,42 +92,101 @@ export function RoomsPage() {
           </CardBody>
         </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {rooms?.map((room) => (
-            <Card key={room.id}>
-              <CardBody>
-                <div className="flex items-center gap-3">
-                  <div
-                    className="w-10 h-10 rounded-lg flex-shrink-0"
-                    style={{ backgroundColor: room.color }}
-                  />
-                  <div className="flex-1 min-w-0">
-                    <h3 className="font-semibold text-gray-900 truncate">{room.name}</h3>
-                    <p className="text-sm text-gray-500">
-                      {room.code && <span className="font-mono font-semibold">{room.code}</span>}
-                      {room.code && ' · '}
-                      {room._count?.devices || 0} device{room._count?.devices !== 1 ? 's' : ''}
-                    </p>
-                  </div>
-                  <div className="flex gap-1">
-                    <button
-                      onClick={() => openEditModal(room)}
-                      className="p-2 text-gray-400 hover:text-blue-600 hover:bg-gray-100 rounded-lg"
-                    >
-                      <Edit2 size={18} />
-                    </button>
-                    <button
-                      onClick={() => setDeleteTarget(room.id)}
-                      className="p-2 text-gray-400 hover:text-red-600 hover:bg-gray-100 rounded-lg"
-                    >
-                      <Trash2 size={18} />
-                    </button>
-                  </div>
-                </div>
-              </CardBody>
-            </Card>
-          ))}
-        </div>
+        <>
+          {/* Search */}
+          {rooms && rooms.length > 6 && (
+            <div className="relative">
+              <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              <Input
+                placeholder="Search rooms..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10"
+              />
+            </div>
+          )}
+
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {rooms
+              ?.filter((room) =>
+                !searchQuery || room.name.toLowerCase().includes(searchQuery.toLowerCase())
+              )
+              .map((room) => {
+                const isExpanded = expandedRoom === room.id;
+                const deviceCount = room._count?.devices || 0;
+
+                return (
+                  <Card key={room.id}>
+                    <CardBody>
+                      <div className="flex items-center gap-3">
+                        <div
+                          className="w-10 h-10 rounded-lg flex-shrink-0"
+                          style={{ backgroundColor: room.color }}
+                        />
+                        <div className="flex-1 min-w-0">
+                          <h3 className="font-semibold text-gray-900 truncate">{room.name}</h3>
+                          <p className="text-sm text-gray-500">
+                            {room.code && <span className="font-mono font-semibold">{room.code}</span>}
+                            {room.code && ' · '}
+                            {deviceCount} device{deviceCount !== 1 ? 's' : ''}
+                          </p>
+                        </div>
+                        <div className="flex gap-1">
+                          {deviceCount > 0 && (
+                            <button
+                              onClick={() => setExpandedRoom(isExpanded ? null : room.id)}
+                              className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg"
+                              aria-label={isExpanded ? 'Hide devices' : 'Show devices'}
+                            >
+                              {isExpanded ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+                            </button>
+                          )}
+                          <button
+                            onClick={() => openEditModal(room)}
+                            className="p-2 text-gray-400 hover:text-blue-600 hover:bg-gray-100 rounded-lg"
+                            aria-label={`Edit ${room.name}`}
+                          >
+                            <Edit2 size={18} />
+                          </button>
+                          <button
+                            onClick={() => setDeleteTarget(room.id)}
+                            className="p-2 text-gray-400 hover:text-red-600 hover:bg-gray-100 rounded-lg"
+                            aria-label={`Delete ${room.name}`}
+                          >
+                            <Trash2 size={18} />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Expanded device list */}
+                      {isExpanded && (
+                        <div className="mt-3 pt-3 border-t border-gray-100">
+                          {expandedRoomData?.devices ? (
+                            expandedRoomData.devices.length > 0 ? (
+                              <ul className="space-y-1">
+                                {expandedRoomData.devices.map((device) => (
+                                  <li key={device.id} className="flex items-center justify-between text-sm py-1">
+                                    <span className="text-gray-700">{device.name}</span>
+                                    {(device.estimatedWattage ?? 0) > 0 && (
+                                      <span className="text-xs text-gray-400">{device.estimatedWattage}W</span>
+                                    )}
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <p className="text-sm text-gray-400">No devices in this room</p>
+                            )
+                          ) : (
+                            <p className="text-sm text-gray-400">Loading devices...</p>
+                          )}
+                        </div>
+                      )}
+                    </CardBody>
+                  </Card>
+                );
+              })}
+          </div>
+        </>
       )}
 
       {/* Create/Edit Modal */}

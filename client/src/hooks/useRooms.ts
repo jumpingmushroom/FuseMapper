@@ -17,6 +17,14 @@ export function useRooms() {
   });
 }
 
+export function useRoom(id: string | null) {
+  return useQuery({
+    queryKey: roomKeys.detail(id!),
+    queryFn: () => roomsApi.get(id!),
+    enabled: !!id,
+  });
+}
+
 export function useCreateRoom() {
   const queryClient = useQueryClient();
 

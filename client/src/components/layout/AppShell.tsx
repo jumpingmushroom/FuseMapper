@@ -51,6 +51,7 @@ export function AppShell({ children }: AppShellProps) {
           <button
             className="lg:hidden ml-auto p-2 hover:bg-gray-800 rounded"
             onClick={() => setSidebarOpen(false)}
+            aria-label="Close sidebar"
           >
             <X size={20} />
           </button>
@@ -87,6 +88,7 @@ export function AppShell({ children }: AppShellProps) {
           <button
             className="p-2 hover:bg-gray-100 rounded-lg"
             onClick={() => setSidebarOpen(true)}
+            aria-label="Open menu"
           >
             <Menu size={24} />
           </button>

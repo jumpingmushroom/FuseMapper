@@ -33,8 +33,10 @@ export function Modal({ open, onClose, title, children, size = 'md' }: ModalProp
     xl: 'max-w-xl',
   };
 
+  const titleId = title ? 'modal-title' : undefined;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <div
         className="fixed inset-0 bg-black/50"
         onClick={onClose}
@@ -44,10 +46,11 @@ export function Modal({ open, onClose, title, children, size = 'md' }: ModalProp
       >
         {title && (
           <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
-            <h2 className="text-lg font-semibold">{title}</h2>
+            <h2 id={titleId} className="text-lg font-semibold">{title}</h2>
             <button
               onClick={onClose}
               className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg"
+              aria-label="Close dialog"
             >
               <X size={20} />
             </button>

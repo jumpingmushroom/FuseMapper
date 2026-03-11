@@ -4,6 +4,7 @@ import { Dashboard } from './pages/Dashboard';
 import { PanelEditor } from './pages/PanelEditor';
 import { RoomsPage } from './pages/RoomsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { NotFoundPage } from './pages/NotFoundPage';
 
 export default function App() {
   return (
@@ -13,6 +14,7 @@ export default function App() {
         <Route path="/panels/:id" element={<PanelEditor />} />
         <Route path="/rooms" element={<RoomsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </AppShell>
   );
