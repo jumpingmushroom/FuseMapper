@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { UndoToast } from '@/components/ui/UndoToast';
 import { CommandPalette } from '@/components/ui/CommandPalette';
+import { AddFab } from '@/components/ui/AddFab';
 import { useCommandPalette } from '@/hooks/useCommandPalette';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 
@@ -131,6 +132,8 @@ export function AppShell({ children }: AppShellProps) {
       <UndoToast />
       {/* CommandPalette — passes currentPanel=null; panel editor can provide its own instance */}
       <CommandPalette currentPanel={null} />
+      {/* Tablet FAB — self-gating on breakpoint and panel route */}
+      <AddFab />
     </div>
   );
 }
