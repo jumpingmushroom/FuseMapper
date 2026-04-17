@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, useEffect, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -9,6 +9,9 @@ import {
   Zap,
 } from 'lucide-react';
 import { UndoToast } from '@/components/ui/UndoToast';
+import { CommandPalette } from '@/components/ui/CommandPalette';
+import { useCommandPalette } from '@/hooks/useCommandPalette';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 
 interface AppShellProps {
   children: ReactNode;
@@ -23,6 +26,20 @@ const navItems = [
 export function AppShell({ children }: AppShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
+  const bp = useBreakpoint();
+
+  // ⌘K / Ctrl-K on desktop only
+  useEffect(() => {
+    if (bp !== 'desktop') return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        useCommandPalette.getState().toggle();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [bp]);
 
   return (
     <div className="min-h-screen flex">
@@ -112,6 +129,8 @@ export function AppShell({ children }: AppShellProps) {
       </div>
 
       <UndoToast />
+      {/* CommandPalette — passes currentPanel=null; panel editor can provide its own instance */}
+      <CommandPalette currentPanel={null} />
     </div>
   );
 }

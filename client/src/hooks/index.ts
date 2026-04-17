@@ -7,3 +7,4 @@ export * from './useDevices';
 export * from './useRooms';
 export * from './useBreakpoint';
 export * from './useDominantRoom';
+export * from './useCommandPalette';
