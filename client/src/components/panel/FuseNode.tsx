@@ -3,7 +3,7 @@ import { useDroppable } from '@dnd-kit/core';
 import { Link } from 'react-router-dom';
 import { Settings as SettingsIcon } from 'lucide-react';
 import clsx from 'clsx';
-import type { FuseWithSockets, UpdateFuseInput } from '@fusemapper/shared';
+import type { FuseWithSockets, UpdateFuseInput, Room } from '@fusemapper/shared';
 import { calculateLoad } from '@fusemapper/shared';
 import { FuseModal } from './FuseModal';
 import { SocketChain } from './SocketChain';
@@ -14,8 +14,17 @@ import { StatusChip } from '@/components/ui/StatusChip';
 
 interface FuseNodeProps {
   fuse: FuseWithSockets;
-  panelId: string;
+  /** Required in normal mode; omit only when readOnly=true */
+  panelId?: string;
   onNavigateToSubPanel?: (subPanelId: string) => void;
+  /** When true: hides Settings gear, makes card clickable for jump */
+  readOnly?: boolean;
+  /** Called when clicking in readOnly mode */
+  onJump?: () => void;
+  /** Override the settings button action (used in readOnly contexts to suppress) */
+  onOpenSettings?: () => void;
+  /** Pass rooms externally to avoid an extra fetch in read-only contexts */
+  rooms?: Room[];
 }
 
 const railByType: Record<string, string> = {
@@ -27,10 +36,11 @@ const railByType: Record<string, string> = {
   DIN_DEVICE: 'bg-rail-mcb',
 };
 
-export function FuseNode({ fuse, panelId, onNavigateToSubPanel }: FuseNodeProps) {
+export function FuseNode({ fuse, panelId = '', onNavigateToSubPanel, readOnly = false, onJump, onOpenSettings, rooms: roomsProp }: FuseNodeProps) {
   const updateFuse = useUpdateFuse(panelId);
   const deleteFuse = useDeleteFuse(panelId);
-  const { data: rooms } = useRooms();
+  const { data: roomsFromHook } = useRooms();
+  const rooms = roomsProp ?? roomsFromHook;
   const [showEditModal, setShowEditModal] = useState(false);
 
   const isSPD = fuse.type === 'SPD';
@@ -73,7 +83,9 @@ export function FuseNode({ fuse, panelId, onNavigateToSubPanel }: FuseNodeProps)
   };
 
   const handleFuseClick = () => {
-    if (hasSubPanel && onNavigateToSubPanel) {
+    if (readOnly) {
+      onJump?.();
+    } else if (hasSubPanel && onNavigateToSubPanel) {
       onNavigateToSubPanel(subPanel.id);
     } else {
       setShowEditModal(true);
@@ -92,7 +104,8 @@ export function FuseNode({ fuse, panelId, onNavigateToSubPanel }: FuseNodeProps)
       <article
         ref={setNodeRef}
         className={clsx(
-          'relative w-48 card-surface flex flex-col overflow-hidden cursor-pointer',
+          'relative w-48 card-surface flex flex-col overflow-hidden',
+          readOnly ? 'cursor-pointer' : 'cursor-pointer',
           !fuse.isActive && 'opacity-40',
           isOver && 'ring-2 ring-status-warning',
         )}
@@ -110,17 +123,23 @@ export function FuseNode({ fuse, panelId, onNavigateToSubPanel }: FuseNodeProps)
             <span className="mono text-lg font-medium text-ink leading-none">
               {fuse.slotNumber ?? '—'}
             </span>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setShowEditModal(true);
-              }}
-              aria-label="Fuse settings"
-              className="btn-ghost btn-sm -m-1"
-            >
-              <SettingsIcon size={14} />
-            </button>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (onOpenSettings) {
+                    onOpenSettings();
+                  } else {
+                    setShowEditModal(true);
+                  }
+                }}
+                aria-label="Fuse settings"
+                className="btn-ghost btn-sm -m-1"
+              >
+                <SettingsIcon size={14} />
+              </button>
+            )}
           </div>
 
           {/* Type + amperage spec */}
