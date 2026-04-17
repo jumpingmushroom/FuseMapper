@@ -2,7 +2,7 @@ import { create } from 'zustand';
 
 export interface PendingInverse {
   message: string;
-  undo: () => void | Promise<void>;
+  undo?: () => void | Promise<void>;
   expiresAt: number;
   kind: 'success' | 'error';
   retry?: () => void | Promise<void>;

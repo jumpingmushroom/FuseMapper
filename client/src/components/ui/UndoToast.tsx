@@ -26,25 +26,23 @@ export function UndoToast() {
       )}
     >
       <span className="text-sm text-ink flex-1">{pending.message}</span>
-      {pending.kind === 'success' ? (
+      {pending.kind === 'success' && pending.undo ? (
         <button
           type="button"
           className="btn-secondary btn-sm"
-          onClick={async () => { await pending.undo(); clear(); }}
+          onClick={async () => { await pending.undo!(); clear(); }}
         >
           Undo
         </button>
-      ) : (
-        pending.retry ? (
-          <button
-            type="button"
-            className="btn-primary btn-sm"
-            onClick={async () => { await pending.retry!(); clear(); }}
-          >
-            Retry
-          </button>
-        ) : null
-      )}
+      ) : pending.kind === 'error' && pending.retry ? (
+        <button
+          type="button"
+          className="btn-primary btn-sm"
+          onClick={async () => { await pending.retry!(); clear(); }}
+        >
+          Retry
+        </button>
+      ) : null}
       <button type="button" aria-label="Dismiss" className="btn-ghost btn-sm" onClick={clear}>
         <X size={14} />
       </button>
