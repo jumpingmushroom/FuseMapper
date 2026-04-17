@@ -14,6 +14,7 @@ import socketsRouter from './routes/sockets.js';
 import devicesRouter from './routes/devices.js';
 import roomsRouter from './routes/rooms.js';
 import exportRouter from './routes/export.js';
+import templatesRouter from './routes/templates.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const isProduction = process.env.NODE_ENV === 'production';
@@ -37,6 +38,7 @@ app.get('/api/health', (_req, res) => {
 });
 
 // Routes
+app.use('/api/panels/from-template', templatesRouter);
 app.use('/api/panels', panelsRouter);
 app.use('/api/rows', rowsRouter);
 app.use('/api/fuses', fusesRouter);

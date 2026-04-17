@@ -1,14 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useQueryClient } from '@tanstack/react-query';
 import { CheckCircle2, ArrowLeft } from 'lucide-react';
-import { ALL_TEMPLATES, expandTemplate } from '@fusemapper/shared';
+import { ALL_TEMPLATES } from '@fusemapper/shared';
 import type { PanelTemplate } from '@fusemapper/shared';
 import { Modal, Button, Input } from '@/components/ui';
-import { panelsApi } from '@/api';
-import { rowsApi } from '@/api/rows';
-import { fusesApi } from '@/api/fuses';
-import { panelKeys } from '@/hooks/usePanels';
+import { useCreatePanelFromTemplate } from '@/hooks/usePanels';
 
 interface NewPanelDialogProps {
   onClose: () => void;
@@ -16,69 +12,13 @@ interface NewPanelDialogProps {
 
 type Step = 'template' | 'details';
 
-/**
- * Creates a panel client-side by composing createPanel + createRow + createFuse.
- * TODO: Replace with POST /api/panels/from-template once Task 7.1 lands.
- */
-async function createPanelFromTemplate({
-  template,
-  name,
-  location,
-}: {
-  template: PanelTemplate;
-  name: string;
-  location?: string;
-}) {
-  const exp = expandTemplate(template);
-
-  // Create the panel
-  const panel = await panelsApi.create({
-    name,
-    location: location || undefined,
-    mainBreakerAmperage: exp.mainBreakerAmperage ?? undefined,
-    mainBreakerPoles: exp.mainBreakerPoles,
-  });
-
-  if (exp.rows.length === 0) {
-    return panel;
-  }
-
-  // Create rows sequentially
-  const rowIdByPosition = new Map<number, string>();
-  for (const r of exp.rows) {
-    const row = await rowsApi.create(panel.id, {
-      position: r.position,
-      label: r.label ?? undefined,
-      maxFuses: r.maxFuses,
-    });
-    rowIdByPosition.set(r.position, row.id);
-  }
-
-  // Create fuses sequentially
-  for (const f of exp.fuses) {
-    const rowId = rowIdByPosition.get(f.rowPosition);
-    await fusesApi.create(panel.id, {
-      rowId: rowId ?? undefined,
-      slotNumber: f.slotNumber,
-      poles: f.poles,
-      amperage: f.amperage,
-      type: f.type,
-      curveType: f.curveType ?? null,
-      label: f.label,
-    });
-  }
-
-  return panel;
-}
-
 export function NewPanelDialog({ onClose }: NewPanelDialogProps) {
   const navigate = useNavigate();
-  const queryClient = useQueryClient();
+  const createFromTemplate = useCreatePanelFromTemplate();
   const [step, setStep] = useState<Step>('template');
   const [selectedTemplate, setSelectedTemplate] = useState<PanelTemplate | null>(null);
   const [name, setName] = useState('');
   const [location, setLocation] = useState('');
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSelectTemplate = (t: PanelTemplate) => {
@@ -94,21 +34,17 @@ export function NewPanelDialog({ onClose }: NewPanelDialogProps) {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTemplate || !name.trim()) return;
-    setLoading(true);
     setError(null);
     try {
-      const panel = await createPanelFromTemplate({
-        template: selectedTemplate,
+      const panel = await createFromTemplate.mutateAsync({
+        templateId: selectedTemplate.id,
         name: name.trim(),
         location: location.trim() || undefined,
       });
-      await queryClient.invalidateQueries({ queryKey: panelKeys.lists() });
       onClose();
       navigate(`/panels/${panel.id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create panel');
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -175,7 +111,7 @@ export function NewPanelDialog({ onClose }: NewPanelDialogProps) {
             <Button type="button" variant="secondary" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" loading={loading} disabled={!name.trim()}>
+            <Button type="submit" loading={createFromTemplate.isPending} disabled={!name.trim()}>
               Create Panel
             </Button>
           </div>
