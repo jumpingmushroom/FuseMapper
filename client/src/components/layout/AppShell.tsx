@@ -154,13 +154,19 @@ export function AppShell({ children }: AppShellProps) {
       </div>
 
       <UndoToast />
-      {/* CommandPalette — receives the current panel when inside /panels/:id, otherwise null */}
+      {/* CommandPalette + AddFab — rendered inside nested Routes so useParams returns the panel id */}
       <Routes>
-        <Route path="/panels/:id" element={<CommandPaletteForPanel />} />
+        <Route
+          path="/panels/:id"
+          element={
+            <>
+              <CommandPaletteForPanel />
+              <AddFab />
+            </>
+          }
+        />
         <Route path="*" element={<CommandPalette currentPanel={null} />} />
       </Routes>
-      {/* Tablet FAB — self-gating on breakpoint and panel route */}
-      <AddFab />
     </div>
   );
 }
