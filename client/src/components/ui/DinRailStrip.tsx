@@ -42,6 +42,7 @@ export function DinRailStrip({ capacity, fuses, onPillClick, onEmptyClick }: Din
             label={slot.fuse.label}
             loadPercent={slot.fuse.loadPercent}
             onClick={() => onPillClick?.(slot.fuse.id)}
+            droppableId={`pill-${slot.fuse.id}`}
           />
         ) : (
           <DinPill

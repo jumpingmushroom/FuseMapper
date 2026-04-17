@@ -1,7 +1,11 @@
+import { useEffect, useRef } from 'react';
 import { ChevronRight, Pencil } from 'lucide-react';
+import { useDroppable } from '@dnd-kit/core';
+import { useExpandedRow } from '@/stores/expandedRow';
 import { DinRailStrip, type StripFuse } from '../ui/DinRailStrip';
 
 interface RowCollapsedProps {
+  rowId: string;
   rowLabel: string;
   capacity: number;
   usedSlots: number;
@@ -15,11 +19,32 @@ interface RowCollapsedProps {
 }
 
 export function RowCollapsed({
-  rowLabel, capacity, usedSlots, fuses, totalKw, overloadedCount,
+  rowId, rowLabel, capacity, usedSlots, fuses, totalKw, overloadedCount,
   onExpand, onEdit, onPillClick, onEmptyClick,
 }: RowCollapsedProps) {
+  const { setNodeRef, isOver } = useDroppable({ id: `row-body-${rowId}` });
+  const expand = useExpandedRow(s => s.expand);
+  const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (isOver) {
+      timerRef.current = window.setTimeout(() => expand(rowId), 400);
+    } else {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    }
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, [isOver, rowId, expand]);
+
   return (
-    <div className="flex items-center gap-4 h-12 px-2 bg-surface border-b border-hairline last:border-b-0">
+    <div
+      ref={setNodeRef}
+      className="flex items-center gap-4 h-12 px-2 bg-surface border-b border-hairline last:border-b-0"
+    >
       <button type="button" onClick={onExpand} aria-label={`Expand ${rowLabel}`} className="btn-ghost btn-sm">
         <ChevronRight size={16} />
       </button>

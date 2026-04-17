@@ -1,4 +1,5 @@
 import clsx from 'clsx';
+import { useDroppable } from '@dnd-kit/core';
 import type { LoadStatus } from './LoadBar';
 
 export type RailColor = 'rail-mcb' | 'rail-rcbo' | 'rail-rcd' | 'rail-main' | 'rail-spd';
@@ -13,6 +14,8 @@ interface FusePillProps {
   loadPercent?: number;
   onClick?: () => void;
   isDropTarget?: boolean;
+  /** Provide to register this pill as a DnD drop target. Format: "pill-<fuseId>" */
+  droppableId?: string;
 }
 
 interface EmptyPillProps {
@@ -39,24 +42,19 @@ const fillByStatus: Record<LoadStatus, string> = {
   inactive: 'bg-status-inactive/30',
 };
 
-export function DinPill(props: DinPillProps) {
-  if (props.kind === 'empty') {
-    return (
-      <div
-        role="button"
-        tabIndex={0}
-        aria-label={`Empty slot ${props.circuitNumber}`}
-        onClick={props.onClick}
-        style={{ flexGrow: 1, flexBasis: 0 }}
-        className="h-7 border border-dashed border-slate-300 rounded-sm mx-0.5 flex items-center justify-center mono text-xs text-slate-400 focus-ring"
-      >
-        {props.circuitNumber}
-      </div>
-    );
-  }
-  const { circuitNumber, slotWidth, railColor, status, label, onClick, isDropTarget } = props;
+function FusePillInner(props: FusePillProps) {
+  const { circuitNumber, slotWidth, railColor, status, label, onClick, droppableId } = props;
+
+  const { setNodeRef, isOver } = useDroppable({
+    id: droppableId ?? `pill-noop-${circuitNumber}`,
+    disabled: !droppableId,
+  });
+
+  const isDropTarget = props.isDropTarget || (!!droppableId && isOver);
+
   return (
     <button
+      ref={setNodeRef}
       type="button"
       onClick={onClick}
       title={label}
@@ -79,4 +77,22 @@ export function DinPill(props: DinPillProps) {
       )}
     </button>
   );
+}
+
+export function DinPill(props: DinPillProps) {
+  if (props.kind === 'empty') {
+    return (
+      <div
+        role="button"
+        tabIndex={0}
+        aria-label={`Empty slot ${props.circuitNumber}`}
+        onClick={props.onClick}
+        style={{ flexGrow: 1, flexBasis: 0 }}
+        className="h-7 border border-dashed border-slate-300 rounded-sm mx-0.5 flex items-center justify-center mono text-xs text-slate-400 focus-ring"
+      >
+        {props.circuitNumber}
+      </div>
+    );
+  }
+  return <FusePillInner {...props} />;
 }

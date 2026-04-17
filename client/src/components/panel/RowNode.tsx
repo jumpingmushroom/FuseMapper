@@ -125,6 +125,7 @@ export function RowNode({ row, panelId, onNavigateToSubPanel }: RowNodeProps) {
   return (
     <>
       <RowCollapsed
+        rowId={row.id}
         rowLabel={rowLabel}
         capacity={row.maxFuses}
         usedSlots={row.fuses.length}
