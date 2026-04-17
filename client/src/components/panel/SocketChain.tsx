@@ -67,17 +67,68 @@ export function SocketChain({ fuse, panelId }: SocketChainProps) {
     setShowHardwiredModal(false);
   };
 
-  // Check if fuse already has a sub-panel
   const hasSubPanel = !!(fuse as any).subPanel;
-
-  // SPDs should not have sockets/devices attached (inline protection only)
   const isSPD = fuse.type === 'SPD';
+
+  const addDropdown = (
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger asChild>
+        <button
+          disabled={isCreating}
+          className="w-8 h-8 rounded-full border-2 border-dashed border-hairline hover:border-ink-muted
+            flex items-center justify-center text-ink-muted hover:text-ink transition-colors
+            disabled:opacity-50 disabled:cursor-not-allowed"
+          title="Add socket or sub-panel"
+        >
+          <Plus size={16} />
+        </button>
+      </DropdownMenu.Trigger>
+
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          className="bg-surface card-surface py-1 z-50 whitespace-nowrap"
+          sideOffset={8}
+        >
+          <DropdownMenu.Item
+            onClick={handleAddSocket}
+            disabled={isCreating}
+            className="px-4 py-2 text-sm hover:bg-hairline/60 flex items-center gap-2 cursor-pointer outline-none disabled:opacity-50"
+          >
+            <Plus size={14} />
+            Add Socket
+          </DropdownMenu.Item>
+          <DropdownMenu.Item
+            onClick={handleAddJunctionBox}
+            disabled={isCreating}
+            className="px-4 py-2 text-sm hover:bg-hairline/60 flex items-center gap-2 cursor-pointer outline-none disabled:opacity-50"
+          >
+            <GitBranch size={14} />
+            Add Junction Box
+          </DropdownMenu.Item>
+          <DropdownMenu.Item
+            onClick={() => setShowHardwiredModal(true)}
+            className="px-4 py-2 text-sm hover:bg-hairline/60 flex items-center gap-2 cursor-pointer outline-none"
+          >
+            <Zap size={14} />
+            Add Hardwired Device
+          </DropdownMenu.Item>
+          <DropdownMenu.Item
+            onClick={() => setShowSubPanelModal(true)}
+            className="px-4 py-2 text-sm hover:bg-hairline/60 flex items-center gap-2 cursor-pointer outline-none"
+          >
+            <Grid3x3 size={14} />
+            Add Sub-Panel
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  );
 
   return (
     <div className="flex flex-col items-center mt-2">
       {/* SPD info message */}
       {isSPD && (
-        <div className="text-[10px] text-amber-600 mt-1 font-medium">
+        <div className="text-[10px] text-ink-muted mt-1 font-medium">
           SPD - Inline protection (no loads)
         </div>
       )}
@@ -85,7 +136,7 @@ export function SocketChain({ fuse, panelId }: SocketChainProps) {
       {!isSPD && fuse.sockets.map((socket, index) => (
         <div key={socket.id} className="flex flex-col items-center">
           {/* Vertical connector */}
-          <div className="w-0.5 h-4 bg-gray-300" />
+          <div className="w-0.5 h-4 bg-hairline" />
 
           {/* Socket Node */}
           <SocketNode socket={socket} panelId={panelId} />
@@ -93,58 +144,8 @@ export function SocketChain({ fuse, panelId }: SocketChainProps) {
           {/* Show "add socket" or options after last socket */}
           {index === fuse.sockets.length - 1 && !hasSubPanel && (
             <div className="flex flex-col items-center">
-              <div className="w-0.5 h-4 bg-gray-300" />
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger asChild>
-                  <button
-                    disabled={isCreating}
-                    className="w-8 h-8 rounded-full border-2 border-dashed border-gray-300 hover:border-blue-500
-                      flex items-center justify-center text-gray-400 hover:text-blue-500 transition-colors
-                      disabled:opacity-50 disabled:cursor-not-allowed"
-                    title="Add socket or sub-panel"
-                  >
-                    <Plus size={16} />
-                  </button>
-                </DropdownMenu.Trigger>
-
-                <DropdownMenu.Portal>
-                  <DropdownMenu.Content
-                    className="bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50 whitespace-nowrap"
-                    sideOffset={8}
-                  >
-                    <DropdownMenu.Item
-                      onClick={handleAddSocket}
-                      disabled={isCreating}
-                      className="px-4 py-2 text-sm hover:bg-gray-50 flex items-center gap-2 cursor-pointer outline-none disabled:opacity-50"
-                    >
-                      <Plus size={14} />
-                      Add Socket
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item
-                      onClick={handleAddJunctionBox}
-                      disabled={isCreating}
-                      className="px-4 py-2 text-sm hover:bg-gray-50 flex items-center gap-2 cursor-pointer outline-none disabled:opacity-50"
-                    >
-                      <GitBranch size={14} />
-                      Add Junction Box
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item
-                      onClick={() => setShowHardwiredModal(true)}
-                      className="px-4 py-2 text-sm hover:bg-gray-50 flex items-center gap-2 cursor-pointer outline-none"
-                    >
-                      <Zap size={14} />
-                      Add Hardwired Device
-                    </DropdownMenu.Item>
-                    <DropdownMenu.Item
-                      onClick={() => setShowSubPanelModal(true)}
-                      className="px-4 py-2 text-sm hover:bg-gray-50 flex items-center gap-2 cursor-pointer outline-none"
-                    >
-                      <Grid3x3 size={14} />
-                      Add Sub-Panel
-                    </DropdownMenu.Item>
-                  </DropdownMenu.Content>
-                </DropdownMenu.Portal>
-              </DropdownMenu.Root>
+              <div className="w-0.5 h-4 bg-hairline" />
+              {addDropdown}
             </div>
           )}
         </div>
@@ -154,7 +155,7 @@ export function SocketChain({ fuse, panelId }: SocketChainProps) {
       {!isSPD && fuse.junctionBoxes && fuse.junctionBoxes.length > 0 && fuse.junctionBoxes.map((junctionBox) => (
         <div key={junctionBox.id} className="flex flex-col items-center">
           {/* Vertical connector */}
-          <div className="w-0.5 h-4 bg-gray-300" />
+          <div className="w-0.5 h-4 bg-hairline" />
 
           {/* Junction Box Node */}
           <JunctionBoxNode junctionBox={junctionBox} panelId={panelId} />
@@ -164,59 +165,9 @@ export function SocketChain({ fuse, panelId }: SocketChainProps) {
       {/* Add first socket button when chain is empty */}
       {!isSPD && fuse.sockets.length === 0 && (fuse.junctionBoxes?.length === 0 || !fuse.junctionBoxes) && !hasSubPanel && (
         <div className="flex flex-col items-center">
-          <div className="w-0.5 h-4 bg-gray-300" />
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-              <button
-                disabled={isCreating}
-                className="w-8 h-8 rounded-full border-2 border-dashed border-gray-300 hover:border-blue-500
-                  flex items-center justify-center text-gray-400 hover:text-blue-500 transition-colors
-                  disabled:opacity-50 disabled:cursor-not-allowed"
-                title="Add socket or sub-panel"
-              >
-                <Plus size={16} />
-              </button>
-            </DropdownMenu.Trigger>
-
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content
-                className="bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-50 whitespace-nowrap"
-                sideOffset={8}
-              >
-                <DropdownMenu.Item
-                  onClick={handleAddSocket}
-                  disabled={isCreating}
-                  className="px-4 py-2 text-sm hover:bg-gray-50 flex items-center gap-2 cursor-pointer outline-none disabled:opacity-50"
-                >
-                  <Plus size={14} />
-                  Add Socket
-                </DropdownMenu.Item>
-                <DropdownMenu.Item
-                  onClick={handleAddJunctionBox}
-                  disabled={isCreating}
-                  className="px-4 py-2 text-sm hover:bg-gray-50 flex items-center gap-2 cursor-pointer outline-none disabled:opacity-50"
-                >
-                  <GitBranch size={14} />
-                  Add Junction Box
-                </DropdownMenu.Item>
-                <DropdownMenu.Item
-                  onClick={() => setShowHardwiredModal(true)}
-                  className="px-4 py-2 text-sm hover:bg-gray-50 flex items-center gap-2 cursor-pointer outline-none"
-                >
-                  <Zap size={14} />
-                  Add Hardwired Device
-                </DropdownMenu.Item>
-                <DropdownMenu.Item
-                  onClick={() => setShowSubPanelModal(true)}
-                  className="px-4 py-2 text-sm hover:bg-gray-50 flex items-center gap-2 cursor-pointer outline-none"
-                >
-                  <Grid3x3 size={14} />
-                  Add Sub-Panel
-                </DropdownMenu.Item>
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
-          <span className="text-[10px] text-gray-400 mt-1">Add load</span>
+          <div className="w-0.5 h-4 bg-hairline" />
+          {addDropdown}
+          <span className="text-[10px] text-ink-muted mt-1">Add load</span>
         </div>
       )}
 

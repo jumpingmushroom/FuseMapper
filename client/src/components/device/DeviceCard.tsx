@@ -29,7 +29,7 @@ export function DeviceCard({ device, panelId, compact, isDragging: externalDragg
         ref={setNodeRef}
         {...listeners}
         {...attributes}
-        className={`flex items-center gap-1 text-[10px] text-gray-600 cursor-grab
+        className={`flex items-center gap-1 text-[10px] text-ink-muted cursor-grab
           ${dragging ? 'opacity-50' : ''}
         `}
         onClick={(e) => {
@@ -62,23 +62,31 @@ export function DeviceCard({ device, panelId, compact, isDragging: externalDragg
         ref={setNodeRef}
         {...listeners}
         {...attributes}
-        className={`relative flex items-center gap-2 p-2 rounded-lg border border-gray-200
-          cursor-grab hover:shadow-sm transition-shadow
-          ${hardwired ? 'bg-amber-50/30' : 'bg-white'}
+        className={`relative card-surface flex items-center gap-2 p-2
+          cursor-grab transition-colors
           ${dragging ? 'opacity-50 shadow-lg' : ''}
         `}
         onClick={() => setShowModal(true)}
       >
+        {/* Room color left-edge strip */}
+        {device.room && (
+          <span
+            className="absolute left-0 top-0 bottom-0 w-[3px] rounded-l-md"
+            style={{ backgroundColor: device.room.color }}
+            aria-hidden
+          />
+        )}
+
         {hardwired && (
-          <div className="absolute -top-1 -right-1 bg-orange-500 text-white rounded-full p-0.5">
+          <div className="absolute -top-1 -right-1 bg-status-warning text-white rounded-full p-0.5">
             <Zap size={10} />
           </div>
         )}
-        <DeviceIcon icon={device.icon} size={18} className="text-gray-500" />
+        <DeviceIcon icon={device.icon} size={18} className="text-ink-muted" />
         <div className="flex-1 min-w-0">
-          <div className="text-sm font-medium text-gray-900 truncate">{device.name}</div>
+          <div className="text-sm font-medium text-ink truncate">{device.name}</div>
           {device.estimatedWattage && (
-            <div className="text-xs text-gray-500">{device.estimatedWattage}W</div>
+            <div className="text-xs text-ink-muted">{device.estimatedWattage}W</div>
           )}
         </div>
         {device.room && (
