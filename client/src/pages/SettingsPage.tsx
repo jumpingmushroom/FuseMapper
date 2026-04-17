@@ -3,6 +3,7 @@ import { Download, Upload, FileJson, AlertCircle, CheckCircle } from 'lucide-rea
 import { exportApi } from '@/api';
 import { Button, Card, CardBody, CardHeader } from '@/components/ui';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { MigrationCard } from '@/components/settings/MigrationCard';
 import type { ImportResult } from '@fusemapper/shared';
 
 export function SettingsPage() {
@@ -67,6 +68,8 @@ export function SettingsPage() {
         subtitle="Manage your FuseMapper data"
       />
     <div className="space-y-6 max-w-2xl p-6">
+
+      <MigrationCard />
 
       {/* Export/Import */}
       <Card>

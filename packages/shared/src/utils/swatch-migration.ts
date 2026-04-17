@@ -84,6 +84,7 @@ export interface RoomColorUpdate {
 export interface RoomColorMigrationLog {
   migratedAt: string;
   updates: RoomColorUpdate[];
+  dismissedAt?: string;
 }
 
 export function migrateRoomColors(
