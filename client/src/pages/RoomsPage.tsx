@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Plus, Trash2, Edit2, Home, ChevronDown, ChevronRight, Search } from 'lucide-react';
 import { useRooms, useRoom, useCreateRoom, useUpdateRoom, useDeleteRoom } from '@/hooks';
 import { Button, Card, CardBody, Modal, Input } from '@/components/ui';
+import { PageHeader } from '@/components/layout/PageHeader';
 
 const DEFAULT_COLORS = [
   '#EF4444', '#F59E0B', '#10B981', '#3B82F6', '#8B5CF6',
@@ -65,16 +66,17 @@ export function RoomsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Rooms</h1>
-          <p className="text-gray-500">Organize devices by room with color coding</p>
-        </div>
-        <Button icon={<Plus size={18} />} onClick={openCreateModal}>
-          Add Room
-        </Button>
-      </div>
+    <>
+      <PageHeader
+        title="Rooms"
+        subtitle="Organize devices by room with color coding"
+        action={
+          <Button icon={<Plus size={18} />} onClick={openCreateModal}>
+            Add Room
+          </Button>
+        }
+      />
+    <div className="space-y-6 p-6">
 
       {rooms?.length === 0 ? (
         <Card>
@@ -273,5 +275,6 @@ export function RoomsPage() {
         </div>
       </Modal>
     </div>
+    </>
   );
 }

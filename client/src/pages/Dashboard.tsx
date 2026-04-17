@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Plus, Zap, MapPin, Trash2, LayoutGrid } from 'lucide-react';
 import { usePanels, useCreatePanel, useDeletePanel } from '@/hooks';
 import { Button, Card, CardBody, Modal, Input, Select } from '@/components/ui';
+import { PageHeader } from '@/components/layout/PageHeader';
 import { COMMON_AMPERAGES } from '@fusemapper/shared';
 
 export function Dashboard() {
@@ -47,16 +48,17 @@ export function Dashboard() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Panels</h1>
-          <p className="text-gray-500">Manage your electrical panels</p>
-        </div>
-        <Button icon={<Plus size={18} />} onClick={() => setShowCreateModal(true)}>
-          New Panel
-        </Button>
-      </div>
+    <>
+      <PageHeader
+        title="Panels"
+        subtitle="Manage your electrical panels"
+        action={
+          <Button icon={<Plus size={18} />} onClick={() => setShowCreateModal(true)}>
+            New Panel
+          </Button>
+        }
+      />
+    <div className="space-y-6 p-6">
 
       {panels?.length === 0 ? (
         <Card>
@@ -223,5 +225,6 @@ export function Dashboard() {
         </div>
       </Modal>
     </div>
+    </>
   );
 }
