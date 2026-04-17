@@ -1,9 +1,6 @@
-import { useState } from 'react';
-import type { RowWithFuses, UpdateRowInput } from '@fusemapper/shared';
+import type { RowWithFuses } from '@fusemapper/shared';
 import { Edit2, ChevronDown } from 'lucide-react';
 import { FuseNode } from './FuseNode';
-import { RowModal } from './RowModal';
-import { useUpdateRow, useDeleteRow } from '@/hooks';
 import { Button } from '@/components/ui';
 
 interface RowExpandedProps {
@@ -11,27 +8,10 @@ interface RowExpandedProps {
   panelId: string;
   onNavigateToSubPanel?: (subPanelId: string) => void;
   onCollapse: () => void;
+  onEdit: () => void;
 }
 
-export function RowExpanded({ row, panelId, onNavigateToSubPanel, onCollapse }: RowExpandedProps) {
-  const updateRow = useUpdateRow(panelId);
-  const deleteRow = useDeleteRow(panelId);
-  const [showEditModal, setShowEditModal] = useState(false);
-
-  const handleUpdate = async (data: UpdateRowInput) => {
-    await updateRow.mutateAsync({ id: row.id, data });
-    setShowEditModal(false);
-  };
-
-  const handleDelete = async () => {
-    if (row.fuses.length > 0) {
-      alert('Cannot delete row with fuses. Remove or reassign fuses first.');
-      return;
-    }
-    await deleteRow.mutateAsync(row.id);
-    setShowEditModal(false);
-  };
-
+export function RowExpanded({ row, panelId, onNavigateToSubPanel, onCollapse, onEdit }: RowExpandedProps) {
   const totalCount = row.fuses.length;
   const spdCount = row.fuses.filter(f => f.type === 'SPD').length;
   const fuseCount = totalCount - spdCount;
@@ -73,7 +53,7 @@ export function RowExpanded({ row, panelId, onNavigateToSubPanel, onCollapse }: 
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => setShowEditModal(true)}
+          onClick={onEdit}
           icon={<Edit2 size={14} />}
         >
           Edit
@@ -113,16 +93,6 @@ export function RowExpanded({ row, panelId, onNavigateToSubPanel, onCollapse }: 
         </div>
       </div>
 
-      {/* Edit Modal */}
-      <RowModal
-        open={showEditModal}
-        onClose={() => setShowEditModal(false)}
-        onSubmit={handleUpdate}
-        onDelete={handleDelete}
-        loading={updateRow.isPending}
-        deleteLoading={deleteRow.isPending}
-        row={row}
-      />
     </div>
   );
 }

@@ -2,7 +2,6 @@ import { ChevronRight, Pencil } from 'lucide-react';
 import { DinRailStrip, type StripFuse } from '../ui/DinRailStrip';
 
 interface RowCollapsedProps {
-  rowId: string;
   rowLabel: string;
   capacity: number;
   usedSlots: number;

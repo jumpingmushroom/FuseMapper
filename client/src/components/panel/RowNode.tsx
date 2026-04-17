@@ -1,9 +1,12 @@
-import type { RowWithFuses } from '@fusemapper/shared';
+import { useState } from 'react';
+import type { RowWithFuses, UpdateRowInput } from '@fusemapper/shared';
 import { calculateLoad } from '@fusemapper/shared';
 import { useExpandedRow } from '@/stores/expandedRow';
+import { useUpdateRow, useDeleteRow } from '@/hooks';
 import type { StripFuse } from '../ui/DinRailStrip';
 import { RowCollapsed } from './RowCollapsed';
 import { RowExpanded } from './RowExpanded';
+import { RowModal } from './RowModal';
 
 interface RowNodeProps {
   row: RowWithFuses;
@@ -72,14 +75,46 @@ export function RowNode({ row, panelId, onNavigateToSubPanel }: RowNodeProps) {
   const isExpanded = expandAll || expandedRowId === row.id;
   const rowLabel = row.label || `Row ${row.position + 1}`;
 
+  const [showEditModal, setShowEditModal] = useState(false);
+  const updateRow = useUpdateRow(panelId);
+  const deleteRow = useDeleteRow(panelId);
+
+  const handleUpdate = async (data: UpdateRowInput) => {
+    await updateRow.mutateAsync({ id: row.id, data });
+    setShowEditModal(false);
+  };
+
+  const handleDelete = async () => {
+    if (row.fuses.length > 0) {
+      alert('Cannot delete row with fuses. Remove or reassign fuses first.');
+      return;
+    }
+    await deleteRow.mutateAsync(row.id);
+    setShowEditModal(false);
+  };
+
+  const openEditModal = () => setShowEditModal(true);
+
   if (isExpanded) {
     return (
-      <RowExpanded
-        row={row}
-        panelId={panelId}
-        onNavigateToSubPanel={onNavigateToSubPanel}
-        onCollapse={() => toggle(row.id)}
-      />
+      <>
+        <RowExpanded
+          row={row}
+          panelId={panelId}
+          onNavigateToSubPanel={onNavigateToSubPanel}
+          onCollapse={() => toggle(row.id)}
+          onEdit={openEditModal}
+        />
+        <RowModal
+          open={showEditModal}
+          onClose={() => setShowEditModal(false)}
+          onSubmit={handleUpdate}
+          onDelete={handleDelete}
+          loading={updateRow.isPending}
+          deleteLoading={deleteRow.isPending}
+          row={row}
+        />
+      </>
     );
   }
 
@@ -88,21 +123,28 @@ export function RowNode({ row, panelId, onNavigateToSubPanel }: RowNodeProps) {
   const overloadedCount = countOverloaded(row);
 
   return (
-    <RowCollapsed
-      rowId={row.id}
-      rowLabel={rowLabel}
-      capacity={row.maxFuses}
-      usedSlots={row.fuses.length}
-      fuses={stripFuses}
-      totalKw={totalKw}
-      overloadedCount={overloadedCount}
-      onExpand={() => toggle(row.id)}
-      onEdit={() => {
-        // Expand the row so the edit modal in RowExpanded can be triggered
-        toggle(row.id);
-      }}
-      onPillClick={() => toggle(row.id)}
-      onEmptyClick={() => toggle(row.id)}
-    />
+    <>
+      <RowCollapsed
+        rowLabel={rowLabel}
+        capacity={row.maxFuses}
+        usedSlots={row.fuses.length}
+        fuses={stripFuses}
+        totalKw={totalKw}
+        overloadedCount={overloadedCount}
+        onExpand={() => toggle(row.id)}
+        onEdit={openEditModal}
+        onPillClick={() => toggle(row.id)}
+        onEmptyClick={() => toggle(row.id)}
+      />
+      <RowModal
+        open={showEditModal}
+        onClose={() => setShowEditModal(false)}
+        onSubmit={handleUpdate}
+        onDelete={handleDelete}
+        loading={updateRow.isPending}
+        deleteLoading={deleteRow.isPending}
+        row={row}
+      />
+    </>
   );
 }
