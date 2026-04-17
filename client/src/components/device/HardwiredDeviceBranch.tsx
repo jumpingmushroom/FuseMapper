@@ -19,7 +19,7 @@ export function HardwiredDeviceBranch({ devices, panelId }: HardwiredDeviceBranc
       {devices.map((device) => (
         <div key={device.id} className="flex items-center gap-2">
           {/* Horizontal connector line */}
-          <div className="w-3 h-0.5 bg-amber-400 flex-shrink-0" />
+          <div className="w-3 h-0.5 bg-hairline flex-shrink-0" />
           <HardwiredDeviceCard device={device} panelId={panelId} />
         </div>
       ))}
@@ -46,8 +46,8 @@ function HardwiredDeviceCard({ device, panelId }: HardwiredDeviceCardProps) {
         ref={setNodeRef}
         {...listeners}
         {...attributes}
-        className={`relative flex items-center gap-1.5 px-2 py-1.5 rounded-md border border-amber-300
-          cursor-grab hover:shadow-sm transition-all bg-amber-50/50
+        className={`relative card-surface flex items-center gap-1.5 px-2 py-1.5
+          cursor-grab transition-colors
           ${isDragging ? 'opacity-50 shadow-lg' : ''}
         `}
         onClick={(e) => {
@@ -55,32 +55,42 @@ function HardwiredDeviceCard({ device, panelId }: HardwiredDeviceCardProps) {
           setShowModal(true);
         }}
       >
+        {/* Room color left-edge strip */}
+        {device.room && (
+          <span
+            className="absolute left-0 top-0 bottom-0 w-[3px] rounded-l-md"
+            style={{ backgroundColor: device.room.color }}
+            aria-hidden
+          />
+        )}
+
         {/* Hardwired indicator */}
-        <div className="absolute -top-1 -right-1 bg-amber-500 text-white rounded-full p-0.5">
+        <div className="absolute -top-1 -right-1 bg-status-warning text-white rounded-full p-0.5">
           <Zap size={8} fill="currentColor" />
         </div>
 
         {/* Device icon */}
-        <DeviceIcon icon={device.icon} size={14} className="text-amber-600" />
+        <DeviceIcon icon={device.icon} size={14} className="text-ink-muted" />
 
         {/* Device name */}
         <div className="flex flex-col min-w-0">
-          <span className="text-[10px] font-medium text-gray-900 truncate max-w-[100px]">
+          <span className="text-[10px] font-medium text-ink truncate max-w-[100px]">
             {device.name}
           </span>
           {device.estimatedWattage && (
-            <span className="text-[9px] text-amber-600">
+            <span className="text-[9px] text-ink-muted">
               {device.estimatedWattage}W
             </span>
           )}
         </div>
 
-        {/* Room indicator */}
+        {/* Room dot */}
         {device.room && (
           <div
             className="w-2 h-2 rounded-full flex-shrink-0 ml-1"
             style={{ backgroundColor: device.room.color }}
             title={device.room.name}
+            aria-hidden
           />
         )}
       </div>

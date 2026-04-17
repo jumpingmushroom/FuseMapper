@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useState, useEffect, type ReactNode } from 'react';
+import { Link, useLocation, useParams, Routes, Route } from 'react-router-dom';
 import {
   LayoutDashboard,
   Home,
@@ -8,6 +8,23 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { UndoToast } from '@/components/ui/UndoToast';
+import { CommandPalette } from '@/components/ui/CommandPalette';
+import { AddFab } from '@/components/ui/AddFab';
+import { useCommandPalette } from '@/hooks/useCommandPalette';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { usePanel } from '@/hooks/usePanels';
+import type { PanelWithRows } from '@fusemapper/shared';
+
+/** Rendered inside a /panels/:id Route so useParams returns the panel id.
+ *  The API response includes rows even though the TS type says PanelWithFuses,
+ *  so we cast the same way PanelEditor does. */
+function CommandPaletteForPanel() {
+  const { id = '' } = useParams<{ id: string }>();
+  const { data } = usePanel(id);
+  const panel = (data ?? null) as unknown as PanelWithRows | null;
+  return <CommandPalette currentPanel={panel} />;
+}
 
 interface AppShellProps {
   children: ReactNode;
@@ -22,6 +39,20 @@ const navItems = [
 export function AppShell({ children }: AppShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
+  const bp = useBreakpoint();
+
+  // ⌘K / Ctrl-K on desktop only
+  useEffect(() => {
+    if (bp !== 'desktop') return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        useCommandPalette.getState().toggle();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [bp]);
 
   return (
     <div className="min-h-screen flex">
@@ -33,31 +64,33 @@ export function AppShell({ children }: AppShellProps) {
         />
       )}
 
-      {/* Sidebar */}
+      {/* Sidebar — w-14 icon-only rail on tablet, w-60 full on desktop */}
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-50 w-64 bg-gray-900 text-white
+        className={`fixed lg:static inset-y-0 left-0 z-50 bg-slate-chrome-900 text-white border-r border-slate-chrome-700 flex flex-col
           transform transition-transform lg:transform-none
+          ${bp === 'tablet' ? 'w-14' : 'w-60'}
           ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
         `}
       >
-        <div className="flex items-center gap-3 px-6 py-5 border-b border-gray-800">
-          <div className="p-2 bg-blue-600 rounded-lg">
-            <Zap size={24} />
-          </div>
-          <div>
-            <h1 className="font-bold text-lg">FuseMapper</h1>
-            <p className="text-xs text-gray-400">Panel Mapping Tool</p>
-          </div>
-          <button
-            className="lg:hidden ml-auto p-2 hover:bg-gray-800 rounded"
-            onClick={() => setSidebarOpen(false)}
-            aria-label="Close sidebar"
-          >
-            <X size={20} />
-          </button>
+        {/* Brand block */}
+        <div className={`flex items-center border-b border-slate-chrome-700 ${bp === 'tablet' ? 'justify-center px-0 py-5' : 'gap-3 px-5 py-5'}`}>
+          <Zap size={18} className="stroke-white flex-shrink-0" />
+          {bp !== 'tablet' && (
+            <span className="text-base font-medium leading-none">FuseMapper</span>
+          )}
+          {bp !== 'tablet' && (
+            <button
+              className="lg:hidden ml-auto p-2 hover:bg-slate-chrome-800 rounded"
+              onClick={() => setSidebarOpen(false)}
+              aria-label="Close sidebar"
+            >
+              <X size={18} />
+            </button>
+          )}
         </div>
 
-        <nav className="p-4 space-y-1">
+        {/* Nav */}
+        <nav className="flex-1 py-2">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = location.pathname === item.path;
@@ -66,25 +99,41 @@ export function AppShell({ children }: AppShellProps) {
                 key={item.path}
                 to={item.path}
                 onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-colors
+                title={bp === 'tablet' ? item.label : undefined}
+                aria-label={bp === 'tablet' ? item.label : undefined}
+                className={`relative flex items-center h-10 transition-colors
+                  ${bp === 'tablet' ? 'justify-center px-0' : 'gap-3 px-5'}
                   ${isActive
-                    ? 'bg-blue-600 text-white'
-                    : 'text-gray-300 hover:bg-gray-800 hover:text-white'
+                    ? 'text-white'
+                    : 'text-slate-400 hover:text-white'
                   }
                 `}
               >
-                <Icon size={20} />
-                <span className="font-medium">{item.label}</span>
+                {isActive && (
+                  <span
+                    className="absolute left-0 top-0 bottom-0 w-[3px]"
+                    style={{ backgroundColor: 'var(--accent-primary)' }}
+                  />
+                )}
+                <Icon size={18} />
+                {bp !== 'tablet' && (
+                  <span className="text-sm font-medium">{item.label}</span>
+                )}
               </Link>
             );
           })}
         </nav>
+
+        {/* Footer — hidden on tablet */}
+        {bp !== 'tablet' && (
+          <span className="font-mono text-xs text-slate-500 p-4">v1.0.0</span>
+        )}
       </aside>
 
       {/* Main content */}
       <div className="flex-1 flex flex-col min-h-screen">
         {/* Mobile header */}
-        <header className="lg:hidden flex items-center gap-4 px-4 py-3 bg-white border-b border-gray-200">
+        <header className="lg:hidden flex items-center gap-4 px-4 py-3 bg-white border-b border-hairline">
           <button
             className="p-2 hover:bg-gray-100 rounded-lg"
             onClick={() => setSidebarOpen(true)}
@@ -93,16 +142,31 @@ export function AppShell({ children }: AppShellProps) {
             <Menu size={24} />
           </button>
           <div className="flex items-center gap-2">
-            <Zap size={20} className="text-blue-600" />
-            <span className="font-bold">FuseMapper</span>
+            <Zap size={18} className="stroke-current text-ink" />
+            <span className="text-base font-medium">FuseMapper</span>
           </div>
         </header>
 
         {/* Page content */}
-        <main className="flex-1 p-4 lg:p-6 overflow-auto">
+        <main className="flex-1 overflow-auto">
           {children}
         </main>
       </div>
+
+      <UndoToast />
+      {/* CommandPalette + AddFab — rendered inside nested Routes so useParams returns the panel id */}
+      <Routes>
+        <Route
+          path="/panels/:id"
+          element={
+            <>
+              <CommandPaletteForPanel />
+              <AddFab />
+            </>
+          }
+        />
+        <Route path="*" element={<CommandPalette currentPanel={null} />} />
+      </Routes>
     </div>
   );
 }

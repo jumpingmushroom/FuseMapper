@@ -1,25 +1,48 @@
 import { useState } from 'react';
 import { useDroppable } from '@dnd-kit/core';
-import type { FuseWithSockets, UpdateFuseInput } from '@fusemapper/shared';
-import { calculateLoad, getLoadStatusColor, formatWattage, FUSE_TYPE_COLORS } from '@fusemapper/shared';
+import { Link } from 'react-router-dom';
+import { Settings as SettingsIcon } from 'lucide-react';
+import clsx from 'clsx';
+import type { FuseWithSockets, UpdateFuseInput, Room } from '@fusemapper/shared';
+import { calculateLoad } from '@fusemapper/shared';
 import { FuseModal } from './FuseModal';
 import { SocketChain } from './SocketChain';
 import { HardwiredDeviceList } from '../device/HardwiredDeviceList';
-import { useUpdateFuse, useDeleteFuse } from '@/hooks';
-import { Grid3x3, AlertTriangle } from 'lucide-react';
+import { useUpdateFuse, useDeleteFuse, useRooms, useDominantRoom } from '@/hooks';
+import { LoadBar } from '@/components/ui/LoadBar';
+import { StatusChip } from '@/components/ui/StatusChip';
 
 interface FuseNodeProps {
   fuse: FuseWithSockets;
-  panelId: string;
+  /** Required in normal mode; omit only when readOnly=true */
+  panelId?: string;
   onNavigateToSubPanel?: (subPanelId: string) => void;
+  /** When true: hides Settings gear, makes card clickable for jump */
+  readOnly?: boolean;
+  /** Called when clicking in readOnly mode */
+  onJump?: () => void;
+  /** Override the settings button action (used in readOnly contexts to suppress) */
+  onOpenSettings?: () => void;
+  /** Pass rooms externally to avoid an extra fetch in read-only contexts */
+  rooms?: Room[];
 }
 
-export function FuseNode({ fuse, panelId, onNavigateToSubPanel }: FuseNodeProps) {
+const railByType: Record<string, string> = {
+  MCB: 'bg-rail-mcb',
+  RCBO: 'bg-rail-rcbo',
+  RCD: 'bg-rail-rcd',
+  MAIN: 'bg-rail-main',
+  SPD: 'bg-rail-spd',
+  DIN_DEVICE: 'bg-rail-mcb',
+};
+
+export function FuseNode({ fuse, panelId = '', onNavigateToSubPanel, readOnly = false, onJump, onOpenSettings, rooms: roomsProp }: FuseNodeProps) {
   const updateFuse = useUpdateFuse(panelId);
   const deleteFuse = useDeleteFuse(panelId);
+  const { data: roomsFromHook } = useRooms();
+  const rooms = roomsProp ?? roomsFromHook;
   const [showEditModal, setShowEditModal] = useState(false);
 
-  // SPDs should not accept device drops (inline protection only)
   const isSPD = fuse.type === 'SPD';
 
   const { setNodeRef, isOver } = useDroppable({
@@ -36,9 +59,19 @@ export function FuseNode({ fuse, panelId, onNavigateToSubPanel }: FuseNodeProps)
     hardwiredDevices: fuse.hardwiredDevices,
   });
 
-  const typeColor = FUSE_TYPE_COLORS[fuse.type as keyof typeof FUSE_TYPE_COLORS] || '#6B7280';
-  const isOverloaded = load.status === 'danger' && load.loadPercentage > 100;
-  const isWarning = load.status === 'warning' || (load.status === 'danger' && load.loadPercentage <= 100);
+  const subPanel = (fuse as any).subPanel;
+  const hasSubPanel = !!subPanel;
+
+  const totalDevices =
+    fuse.sockets.reduce((sum, socket) => sum + socket.devices.length, 0) +
+    (fuse.junctionBoxes || []).reduce(
+      (sum, jb) =>
+        sum + jb.devices.length + jb.sockets.reduce((s, socket) => s + socket.devices.length, 0),
+      0,
+    ) +
+    (fuse.hardwiredDevices?.length || 0);
+
+  const hasDevices = totalDevices > 0;
 
   const handleUpdate = async (data: UpdateFuseInput) => {
     await updateFuse.mutateAsync({ id: fuse.id, data });
@@ -49,140 +82,129 @@ export function FuseNode({ fuse, panelId, onNavigateToSubPanel }: FuseNodeProps)
     await deleteFuse.mutateAsync(fuse.id);
   };
 
-  // Count total devices across all sockets, junction boxes, and hardwired
-  const totalDevices = fuse.sockets.reduce((sum, socket) => sum + socket.devices.length, 0) +
-    (fuse.junctionBoxes || []).reduce((sum, jb) =>
-      sum + jb.devices.length + jb.sockets.reduce((s, socket) => s + socket.devices.length, 0), 0
-    ) +
-    (fuse.hardwiredDevices?.length || 0);
-
-  // Check if fuse has a sub-panel
-  const subPanel = (fuse as any).subPanel;
-  const hasSubPanel = !!subPanel;
-
   const handleFuseClick = () => {
-    if (hasSubPanel && onNavigateToSubPanel) {
-      // Navigate to sub-panel instead of opening edit modal
+    if (readOnly) {
+      onJump?.();
+    } else if (hasSubPanel && onNavigateToSubPanel) {
       onNavigateToSubPanel(subPanel.id);
     } else {
       setShowEditModal(true);
     }
   };
 
+  // Dominant room for room-dot
+  const dominantId = useDominantRoom(fuse);
+  const dominantRoom = dominantId ? rooms?.find(r => r.id === dominantId) : null;
+
+  const loadStatus = fuse.isActive ? load.status : 'inactive';
+
   return (
     <div className="flex flex-col items-center pt-4">
-      {/* Fuse Node */}
-      <div
+      {/* Fuse Card */}
+      <article
         ref={setNodeRef}
-        className={`relative rounded-lg shadow-sm cursor-pointer transition-all hover:shadow-md border
-          ${!fuse.isActive ? 'opacity-60' : ''}
-          ${hasSubPanel ? 'border-l-4 border-l-purple-500' : ''}
-          ${isOver ? 'ring-2 ring-orange-500' : ''}
-          ${isOverloaded ? 'bg-red-50 border-red-300 ring-1 ring-red-200' : isWarning ? 'bg-amber-50 border-amber-200' : 'bg-white'}
-        `}
-        style={{ width: '160px' }}
+        className={clsx(
+          'relative w-48 card-surface flex flex-col overflow-hidden',
+          readOnly ? 'cursor-pointer' : 'cursor-pointer',
+          !fuse.isActive && 'opacity-40',
+          isOver && 'ring-2 ring-status-warning',
+        )}
         onClick={handleFuseClick}
       >
-        {/* Slot Number Badge */}
-        {fuse.slotNumber !== null && (
-          <div className="absolute -top-3 -right-3 z-10">
-            <div className="bg-blue-600 text-white text-xs font-bold rounded-full w-7 h-7 flex items-center justify-center shadow-md border-2 border-white">
-              {fuse.slotNumber}
-            </div>
-          </div>
-        )}
-
-        {/* Type indicator bar */}
+        {/* Rail color stripe at top */}
         <div
-          className="h-1.5 rounded-t-lg"
-          style={{ backgroundColor: typeColor }}
+          className={clsx('h-0.5 w-full', railByType[fuse.type] ?? 'bg-rail-mcb')}
+          aria-hidden
         />
 
-        {/* Content */}
-        <div className="p-2">
-          {/* Type badge, amperage/SPD specs, and sub-panel indicator */}
-          <div className="flex items-center justify-between text-xs mb-1">
-            <div className="flex items-center gap-1">
-              <span
-                className="px-1.5 py-0.5 rounded text-white font-medium"
-                style={{ backgroundColor: typeColor }}
+        <div className="p-3 pb-4 flex flex-col gap-1.5">
+          {/* Circuit number (hero) + settings button */}
+          <div className="flex items-start justify-between">
+            <span className="mono text-lg font-medium text-ink leading-none">
+              {fuse.slotNumber ?? '—'}
+            </span>
+            {!readOnly && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (onOpenSettings) {
+                    onOpenSettings();
+                  } else {
+                    setShowEditModal(true);
+                  }
+                }}
+                aria-label="Fuse settings"
+                className="btn-ghost btn-sm -m-1"
               >
-                {fuse.type}
-              </span>
-              {hasSubPanel && (
-                <span className="flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 font-medium">
-                  <Grid3x3 size={10} />
-                </span>
-              )}
-            </div>
-            {fuse.type === 'SPD' ? (
-              <span className="font-bold text-gray-700 text-[10px]">
-                {fuse.spdVoltageRating && `${fuse.spdVoltageRating}V`}
-                {fuse.spdVoltageRating && fuse.spdSurgeCurrentRating && ' · '}
-                {fuse.spdSurgeCurrentRating && `${fuse.spdSurgeCurrentRating}kA`}
-              </span>
-            ) : (
-              fuse.amperage && (
-                <span className="font-bold text-gray-700">
-                  {fuse.amperage}A{fuse.curveType ? fuse.curveType : ''}
-                </span>
-              )
+                <SettingsIcon size={14} />
+              </button>
             )}
           </div>
 
-          {/* Label */}
-          <div className="text-sm font-medium text-gray-900 truncate">
-            {fuse.label || 'Unlabeled'}
+          {/* Type + amperage spec */}
+          <span className="mono text-xs text-ink-muted">
+            {fuse.type}
+            {fuse.type === 'SPD' ? (
+              <>
+                {fuse.spdVoltageRating ? ` ${fuse.spdVoltageRating}V` : ''}
+                {fuse.spdSurgeCurrentRating ? ` · ${fuse.spdSurgeCurrentRating}kA` : ''}
+                {fuse.spdClass ? ` · ${fuse.spdClass}` : ''}
+              </>
+            ) : (
+              <>
+                {fuse.amperage != null ? ` ${fuse.amperage}A` : ''}
+                {fuse.curveType ? `·${fuse.curveType}` : ''}
+                {fuse.poles > 1 ? ` · ${fuse.poles}P` : ''}
+              </>
+            )}
+          </span>
+
+          {/* Label + StatusChip */}
+          <div className="flex items-baseline justify-between gap-2">
+            <h3 className="text-sm font-medium text-ink line-clamp-2">
+              {fuse.label ?? 'Unnamed'}
+            </h3>
+            {hasDevices && (
+              <StatusChip
+                percent={load.loadPercentage}
+                status={loadStatus}
+                totalKw={load.totalWattage / 1000}
+              />
+            )}
           </div>
 
-          {/* SPD Class if present */}
-          {fuse.type === 'SPD' && fuse.spdClass && (
-            <div className="text-[10px] text-amber-600 font-medium mt-0.5">
-              {fuse.spdClass}
+          {/* Dominant room dot */}
+          {dominantRoom && (
+            <div className="flex items-center gap-1.5">
+              <span
+                className="w-1.5 h-1.5 rounded-full"
+                style={{ backgroundColor: dominantRoom.color }}
+                aria-hidden
+              />
+              <span className="text-xs text-ink-muted">{dominantRoom.name}</span>
             </div>
           )}
 
-          {/* Sub-panel name if present */}
+          {/* Sub-panel link */}
           {hasSubPanel && (
-            <div className="text-xs text-purple-600 font-medium truncate mt-0.5">
+            <Link
+              to={`/panels/${subPanel.id}`}
+              className="mono text-xs text-rail-rcbo hover:underline"
+              onClick={(e) => e.stopPropagation()}
+            >
               → {subPanel.name}
-            </div>
-          )}
-
-          {/* Load indicator (not shown for SPDs) */}
-          {fuse.type !== 'SPD' && fuse.amperage && totalDevices > 0 && (
-            <div className="mt-2">
-              <div className="h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                <div
-                  className="h-full transition-all"
-                  style={{
-                    width: `${Math.min(load.loadPercentage, 100)}%`,
-                    backgroundColor: getLoadStatusColor(load.status),
-                  }}
-                />
-              </div>
-              <div className={`text-[10px] mt-0.5 flex items-center gap-0.5 ${isOverloaded ? 'text-red-600 font-bold' : isWarning ? 'text-amber-600 font-medium' : 'text-gray-500'}`}>
-                {isOverloaded && <AlertTriangle size={10} className="flex-shrink-0" />}
-                {formatWattage(load.totalWattage)} ({Math.round(load.loadPercentage)}%)
-              </div>
-            </div>
-          )}
-
-          {/* Socket/device count or sub-panel indicator */}
-          {!hasSubPanel && (
-            <div className="text-[10px] text-gray-400 mt-1">
-              {fuse.sockets.length} socket{fuse.sockets.length !== 1 ? 's' : ''} ·
-              {(fuse.junctionBoxes?.length || 0) > 0 && ` ${fuse.junctionBoxes?.length} JB · `}
-              {totalDevices} device{totalDevices !== 1 ? 's' : ''}
-            </div>
-          )}
-          {hasSubPanel && (
-            <div className="text-[10px] text-purple-500 mt-1 font-medium">
-              Click to view sub-panel
-            </div>
+            </Link>
           )}
         </div>
-      </div>
+
+        {/* Load bar at bottom */}
+        <LoadBar
+          percent={load.loadPercentage}
+          status={loadStatus}
+          aria-label={`${fuse.label ?? 'fuse'} load`}
+        />
+      </article>
 
       {/* Socket Chain */}
       <SocketChain fuse={fuse} panelId={panelId} />

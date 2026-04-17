@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Download, Upload, FileJson, AlertCircle, CheckCircle } from 'lucide-react';
 import { exportApi } from '@/api';
 import { Button, Card, CardBody, CardHeader } from '@/components/ui';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { MigrationCard } from '@/components/settings/MigrationCard';
 import type { ImportResult } from '@fusemapper/shared';
 
 export function SettingsPage() {
@@ -60,11 +62,14 @@ export function SettingsPage() {
   };
 
   return (
-    <div className="space-y-6 max-w-2xl">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">Settings</h1>
-        <p className="text-gray-500">Manage your FuseMapper data</p>
-      </div>
+    <>
+      <PageHeader
+        title="Settings"
+        subtitle="Manage your FuseMapper data"
+      />
+    <div className="space-y-6 max-w-2xl p-6">
+
+      <MigrationCard />
 
       {/* Export/Import */}
       <Card>
@@ -169,5 +174,6 @@ export function SettingsPage() {
         </CardBody>
       </Card>
     </div>
+    </>
   );
 }

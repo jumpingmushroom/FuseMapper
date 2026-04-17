@@ -112,6 +112,30 @@ export function DndProvider({ children, panelId }: DndProviderProps) {
       }
     }
 
+    // Handle drops on DIN rail pills (collapsed row view)
+    else if (typeof over.id === 'string' && over.id.startsWith('pill-')) {
+      const fuseId = over.id.replace(/^pill-/, '');
+
+      if (activeData?.type === 'device' && activeData.device) {
+        const device = activeData.device as DeviceWithRoom;
+        if (device.fuseId !== fuseId) {
+          await moveDevice.mutateAsync({
+            id: device.id,
+            data: { fuseId, socketId: null, junctionBoxId: null },
+          });
+        }
+      } else if (activeData?.type === 'preset' && activeData.preset) {
+        const preset = activeData.preset as DevicePreset;
+        await createDevice.mutateAsync({
+          fuseId,
+          name: preset.name,
+          icon: preset.icon,
+          category: preset.category,
+          estimatedWattage: preset.estimatedWattage,
+        });
+      }
+    }
+
     // Handle drops on junction boxes
     else if (overData?.type === 'junction-box') {
       const junctionBoxId = overData.junctionBoxId as string;

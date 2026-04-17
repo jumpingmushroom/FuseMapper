@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import type { CreatePanelInput, UpdatePanelInput } from '@fusemapper/shared';
 import { panelsApi } from '@/api';
+import type { CreatePanelFromTemplateInput } from '@/api/panels';
 
 export const panelKeys = {
   all: ['panels'] as const,
@@ -55,6 +56,17 @@ export function useUpdatePanel() {
     onSuccess: (_, { id }) => {
       queryClient.invalidateQueries({ queryKey: panelKeys.lists() });
       queryClient.invalidateQueries({ queryKey: panelKeys.detail(id) });
+    },
+  });
+}
+
+export function useCreatePanelFromTemplate() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (data: CreatePanelFromTemplateInput) => panelsApi.createFromTemplate(data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: panelKeys.lists() });
     },
   });
 }

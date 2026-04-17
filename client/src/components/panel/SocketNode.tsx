@@ -41,17 +41,18 @@ export function SocketNode({ socket, panelId }: SocketNodeProps) {
         {/* Socket Node */}
         <div
           ref={setNodeRef}
-          className={`relative bg-gray-50 rounded-lg border transition-all cursor-pointer
-            ${isOver ? 'ring-2 ring-blue-500 border-blue-500 bg-blue-50' : 'border-gray-200 hover:border-gray-300'}
+          className={`relative card-surface transition-all cursor-pointer
+            ${isOver ? 'ring-2 ring-status-warning border-status-warning' : 'hover:border-ink-muted'}
           `}
           style={{ width: '150px', minHeight: '60px' }}
           onClick={() => setShowEditModal(true)}
         >
-          {/* Room color indicator */}
+          {/* Room color left-edge strip */}
           {socket.room && (
-            <div
-              className="absolute top-0 left-0 w-1 h-full rounded-l-lg"
+            <span
+              className="absolute left-0 top-0 bottom-0 w-[3px] rounded-l-md"
               style={{ backgroundColor: socket.room.color }}
+              aria-hidden
             />
           )}
 
@@ -59,21 +60,25 @@ export function SocketNode({ socket, panelId }: SocketNodeProps) {
             {/* Header */}
             <div className="flex items-center justify-between mb-1">
               <div className="flex items-center gap-1">
-                <Plug size={12} className="text-gray-400" />
-                <span className="text-[10px] font-medium text-gray-500">
+                <Plug size={12} className="text-ink-muted" />
+                <span className="text-[10px] font-medium text-ink-muted">
                   {socket.label || `Socket ${socket.sortOrder + 1}`}
                 </span>
               </div>
-              <Settings size={10} className="text-gray-300" />
+              <Settings size={10} className="text-ink-muted/50" />
             </div>
 
-            {/* Room badge */}
+            {/* Room badge — dot + name */}
             {socket.room && (
-              <div
-                className="inline-block px-1.5 py-0.5 rounded text-[9px] text-white font-medium mb-1"
-                style={{ backgroundColor: socket.room.color }}
-              >
-                {socket.room.name}
+              <div className="flex items-center gap-1 mb-1">
+                <span
+                  className="w-1.5 h-1.5 rounded-full flex-shrink-0"
+                  style={{ backgroundColor: socket.room.color }}
+                  aria-hidden
+                />
+                <span className="text-[9px] text-ink-muted font-medium">
+                  {socket.room.name}
+                </span>
               </div>
             )}
 
@@ -85,7 +90,7 @@ export function SocketNode({ socket, panelId }: SocketNodeProps) {
                 compact
               />
             ) : (
-              <div className="text-[10px] text-gray-400 text-center py-2">
+              <div className="text-[10px] text-ink-muted text-center py-2">
                 Drop devices here
               </div>
             )}

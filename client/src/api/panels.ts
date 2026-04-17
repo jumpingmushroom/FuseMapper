@@ -5,6 +5,13 @@ import type {
 } from '@fusemapper/shared';
 import { get, post, patch, del } from './client';
 
+export interface CreatePanelFromTemplateInput {
+  templateId: string;
+  name: string;
+  location?: string;
+  parentFuseId?: string;
+}
+
 export interface PanelHierarchyItem {
   id: string;
   name: string;
@@ -25,4 +32,7 @@ export const panelsApi = {
     patch<PanelWithFuses>(`/panels/${id}`, data),
 
   delete: (id: string) => del<void>(`/panels/${id}`),
+
+  createFromTemplate: (data: CreatePanelFromTemplateInput) =>
+    post<PanelWithFuses>('/panels/from-template', data),
 };

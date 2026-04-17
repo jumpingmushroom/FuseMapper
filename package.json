@@ -21,7 +21,8 @@
     "db:push": "npm run db:push -w server",
     "db:studio": "npm run db:studio -w server",
     "lint": "npm run lint -w client",
-    "typecheck": "npm run typecheck -w packages/shared && npm run typecheck -w server && npm run typecheck -w client"
+    "typecheck": "npm run typecheck -w packages/shared && npm run typecheck -w server && npm run typecheck -w client",
+    "test": "npm run test -w packages/shared && npm run test -w client"
   },
   "devDependencies": {
     "concurrently": "^8.2.2",
