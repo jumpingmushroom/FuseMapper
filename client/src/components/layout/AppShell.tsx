@@ -64,24 +64,29 @@ export function AppShell({ children }: AppShellProps) {
         />
       )}
 
-      {/* Sidebar */}
+      {/* Sidebar — w-14 icon-only rail on tablet, w-60 full on desktop */}
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-50 w-60 bg-slate-chrome-900 text-white border-r border-slate-chrome-700 flex flex-col
+        className={`fixed lg:static inset-y-0 left-0 z-50 bg-slate-chrome-900 text-white border-r border-slate-chrome-700 flex flex-col
           transform transition-transform lg:transform-none
+          ${bp === 'tablet' ? 'w-14' : 'w-60'}
           ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
         `}
       >
         {/* Brand block */}
-        <div className="flex items-center gap-3 px-5 py-5 border-b border-slate-chrome-700">
+        <div className={`flex items-center border-b border-slate-chrome-700 ${bp === 'tablet' ? 'justify-center px-0 py-5' : 'gap-3 px-5 py-5'}`}>
           <Zap size={18} className="stroke-white flex-shrink-0" />
-          <span className="text-base font-medium leading-none">FuseMapper</span>
-          <button
-            className="lg:hidden ml-auto p-2 hover:bg-slate-chrome-800 rounded"
-            onClick={() => setSidebarOpen(false)}
-            aria-label="Close sidebar"
-          >
-            <X size={18} />
-          </button>
+          {bp !== 'tablet' && (
+            <span className="text-base font-medium leading-none">FuseMapper</span>
+          )}
+          {bp !== 'tablet' && (
+            <button
+              className="lg:hidden ml-auto p-2 hover:bg-slate-chrome-800 rounded"
+              onClick={() => setSidebarOpen(false)}
+              aria-label="Close sidebar"
+            >
+              <X size={18} />
+            </button>
+          )}
         </div>
 
         {/* Nav */}
@@ -94,7 +99,10 @@ export function AppShell({ children }: AppShellProps) {
                 key={item.path}
                 to={item.path}
                 onClick={() => setSidebarOpen(false)}
-                className={`relative flex items-center gap-3 px-5 h-10 transition-colors
+                title={bp === 'tablet' ? item.label : undefined}
+                aria-label={bp === 'tablet' ? item.label : undefined}
+                className={`relative flex items-center h-10 transition-colors
+                  ${bp === 'tablet' ? 'justify-center px-0' : 'gap-3 px-5'}
                   ${isActive
                     ? 'text-white'
                     : 'text-slate-400 hover:text-white'
@@ -108,14 +116,18 @@ export function AppShell({ children }: AppShellProps) {
                   />
                 )}
                 <Icon size={18} />
-                <span className="text-sm font-medium">{item.label}</span>
+                {bp !== 'tablet' && (
+                  <span className="text-sm font-medium">{item.label}</span>
+                )}
               </Link>
             );
           })}
         </nav>
 
-        {/* Footer */}
-        <span className="font-mono text-xs text-slate-500 p-4">v1.0.0</span>
+        {/* Footer — hidden on tablet */}
+        {bp !== 'tablet' && (
+          <span className="font-mono text-xs text-slate-500 p-4">v1.0.0</span>
+        )}
       </aside>
 
       {/* Main content */}

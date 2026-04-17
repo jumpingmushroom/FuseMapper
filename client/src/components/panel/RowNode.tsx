@@ -3,6 +3,7 @@ import type { RowWithFuses, UpdateRowInput } from '@fusemapper/shared';
 import { calculateLoad } from '@fusemapper/shared';
 import { useExpandedRow } from '@/stores/expandedRow';
 import { useUpdateRow, useDeleteRow } from '@/hooks';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 import type { StripFuse } from '../ui/DinRailStrip';
 import { RowCollapsed } from './RowCollapsed';
 import { RowExpanded } from './RowExpanded';
@@ -72,7 +73,9 @@ export function RowNode({ row, panelId, onNavigateToSubPanel }: RowNodeProps) {
   // Note: isCollapsed/onToggleCollapse props are intentionally unused —
   // expansion state is now driven by the expandedRow store.
   const { expandedRowId, expandAll, toggle } = useExpandedRow();
-  const isExpanded = expandAll || expandedRowId === row.id;
+  const bp = useBreakpoint();
+  // On tablet, always stay collapsed (force read-only collapsed mode)
+  const isExpanded = bp !== 'tablet' && (expandAll || expandedRowId === row.id);
   const rowLabel = row.label || `Row ${row.position + 1}`;
 
   const [showEditModal, setShowEditModal] = useState(false);

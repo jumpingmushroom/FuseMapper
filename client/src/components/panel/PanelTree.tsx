@@ -6,6 +6,7 @@ import { FuseModal } from './FuseModal';
 import { useState } from 'react';
 import { useCreateRow, useCreateFuse } from '@/hooks';
 import { useExpandedRow } from '@/stores/expandedRow';
+import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { Plus, Layers, ChevronsDown, ChevronsUp } from 'lucide-react';
 import { Button } from '@/components/ui';
 
@@ -19,6 +20,7 @@ interface PanelTreeProps {
 }
 
 export function PanelTree({ panel, onNavigateToSubPanel }: PanelTreeProps) {
+  const bp = useBreakpoint();
   const createRow = useCreateRow(panel.id);
   const createFuse = useCreateFuse(panel.id);
   const [showCreateRowModal, setShowCreateRowModal] = useState(false);
@@ -51,8 +53,8 @@ export function PanelTree({ panel, onNavigateToSubPanel }: PanelTreeProps) {
 
   return (
     <div className="space-y-4">
-      {/* Collapse All / Expand All Buttons */}
-      {panel.rows && panel.rows.length > 1 && (
+      {/* Collapse All / Expand All Buttons — hidden on tablet (forced collapsed) */}
+      {panel.rows && panel.rows.length > 1 && bp !== 'tablet' && (
         <div className="flex justify-end gap-2 px-2">
           <Button
             variant="ghost"
