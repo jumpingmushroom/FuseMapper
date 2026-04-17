@@ -35,29 +35,26 @@ export function AppShell({ children }: AppShellProps) {
 
       {/* Sidebar */}
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-50 w-64 bg-gray-900 text-white
+        className={`fixed lg:static inset-y-0 left-0 z-50 w-60 bg-slate-chrome-900 text-white border-r border-slate-chrome-700 flex flex-col
           transform transition-transform lg:transform-none
           ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
         `}
       >
-        <div className="flex items-center gap-3 px-6 py-5 border-b border-gray-800">
-          <div className="p-2 bg-blue-600 rounded-lg">
-            <Zap size={24} />
-          </div>
-          <div>
-            <h1 className="font-bold text-lg">FuseMapper</h1>
-            <p className="text-xs text-gray-400">Panel Mapping Tool</p>
-          </div>
+        {/* Brand block */}
+        <div className="flex items-center gap-3 px-5 py-5 border-b border-slate-chrome-700">
+          <Zap size={18} className="stroke-white flex-shrink-0" />
+          <span className="text-base font-medium leading-none">FuseMapper</span>
           <button
-            className="lg:hidden ml-auto p-2 hover:bg-gray-800 rounded"
+            className="lg:hidden ml-auto p-2 hover:bg-slate-chrome-800 rounded"
             onClick={() => setSidebarOpen(false)}
             aria-label="Close sidebar"
           >
-            <X size={20} />
+            <X size={18} />
           </button>
         </div>
 
-        <nav className="p-4 space-y-1">
+        {/* Nav */}
+        <nav className="flex-1 py-2">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = location.pathname === item.path;
@@ -66,25 +63,34 @@ export function AppShell({ children }: AppShellProps) {
                 key={item.path}
                 to={item.path}
                 onClick={() => setSidebarOpen(false)}
-                className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-colors
+                className={`relative flex items-center gap-3 px-5 h-10 transition-colors
                   ${isActive
-                    ? 'bg-blue-600 text-white'
-                    : 'text-gray-300 hover:bg-gray-800 hover:text-white'
+                    ? 'text-white'
+                    : 'text-slate-400 hover:text-white'
                   }
                 `}
               >
-                <Icon size={20} />
-                <span className="font-medium">{item.label}</span>
+                {isActive && (
+                  <span
+                    className="absolute left-0 top-0 bottom-0 w-[3px]"
+                    style={{ backgroundColor: 'var(--accent-primary)' }}
+                  />
+                )}
+                <Icon size={18} />
+                <span className="text-sm font-medium">{item.label}</span>
               </Link>
             );
           })}
         </nav>
+
+        {/* Footer */}
+        <span className="font-mono text-xs text-slate-500 p-4">v1.0.0</span>
       </aside>
 
       {/* Main content */}
       <div className="flex-1 flex flex-col min-h-screen">
         {/* Mobile header */}
-        <header className="lg:hidden flex items-center gap-4 px-4 py-3 bg-white border-b border-gray-200">
+        <header className="lg:hidden flex items-center gap-4 px-4 py-3 bg-white border-b border-hairline">
           <button
             className="p-2 hover:bg-gray-100 rounded-lg"
             onClick={() => setSidebarOpen(true)}
@@ -93,13 +99,13 @@ export function AppShell({ children }: AppShellProps) {
             <Menu size={24} />
           </button>
           <div className="flex items-center gap-2">
-            <Zap size={20} className="text-blue-600" />
-            <span className="font-bold">FuseMapper</span>
+            <Zap size={18} className="stroke-current text-ink" />
+            <span className="text-base font-medium">FuseMapper</span>
           </div>
         </header>
 
         {/* Page content */}
-        <main className="flex-1 p-4 lg:p-6 overflow-auto">
+        <main className="flex-1 overflow-auto">
           {children}
         </main>
       </div>
