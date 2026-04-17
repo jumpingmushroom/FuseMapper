@@ -26,9 +26,13 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "test": "vitest run --passWithNoTests",
+    "test:watch": "vitest"
   },
   "devDependencies": {
-    "typescript": "^5.3.3"
+    "@vitest/ui": "^4.1.4",
+    "typescript": "^5.3.3",
+    "vitest": "^4.1.4"
   }
 }
