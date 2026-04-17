@@ -1,15 +1,17 @@
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Settings, Printer, PanelRightOpen, PanelRightClose } from 'lucide-react';
 import { useRef, useState, useEffect } from 'react';
 import { useReactToPrint } from 'react-to-print';
+import { PanelRightOpen, PanelRightClose } from 'lucide-react';
 import { usePanel, useUpdatePanel, usePanelHierarchy } from '@/hooks';
 import { Button, Card, CardBody, Modal, Input, Select } from '@/components/ui';
+import { StickyStatusBar } from '@/components/ui/StickyStatusBar';
 import { PanelTree } from '@/components/panel/PanelTree';
-import { PanelBreadcrumbs } from '@/components/panel/PanelBreadcrumbs';
 import { PrintableCircuitList } from '@/components/panel/PrintableCircuitList';
 import { DevicePalette } from '@/components/device/DevicePalette';
 import { DndProvider } from '@/components/dnd/DndProvider';
 import { COMMON_AMPERAGES, CURVE_TYPES } from '@fusemapper/shared';
+import { getChipKind, getChipText, buildSegments, computePanelLoad } from './panel-summary';
+import type { PanelWithRows } from '@fusemapper/shared';
 
 export function PanelEditor() {
   const { id } = useParams<{ id: string }>();
@@ -36,11 +38,8 @@ export function PanelEditor() {
     mainBreakerIsActive: true,
   });
 
-  // Update current panel when URL changes
   useEffect(() => {
-    if (id) {
-      setCurrentPanelId(id);
-    }
+    if (id) setCurrentPanelId(id);
   }, [id]);
 
   const handleNavigateToSubPanel = (subPanelId: string) => {
@@ -93,7 +92,6 @@ export function PanelEditor() {
   const handleUpdateSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!panel) return;
-
     await updatePanel.mutateAsync({
       id: panel.id,
       data: {
@@ -136,46 +134,37 @@ export function PanelEditor() {
     );
   }
 
+  const typedPanel = panel as unknown as PanelWithRows;
+  const chipKind = getChipKind(typedPanel);
+  const chipText = getChipText(typedPanel);
+  const segments = buildSegments(typedPanel, hierarchy);
+  const { totalKw, maxKw, loadPercent, loadStatus, overloadedCount, warningCount } =
+    computePanelLoad(typedPanel);
+  const showLoad = chipKind !== 'missing';
+
+  const parentPanelId = hierarchy && hierarchy.length > 1
+    ? hierarchy[hierarchy.length - 2]?.id
+    : undefined;
+
   return (
     <DndProvider panelId={panel.id}>
-      <div className="space-y-6">
-        {/* Header */}
-        <div className="flex items-center justify-between no-print">
-          <div className="flex items-center gap-4 flex-1">
-            <Button variant="ghost" size="sm" onClick={() => navigate('/')} aria-label="Back to dashboard">
-              <ArrowLeft size={18} />
-            </Button>
-            <div className="flex-1">
-              <h1 className="text-2xl font-bold text-gray-900">{panel.name}</h1>
-              {panel.location && (
-                <p className="text-gray-500">{panel.location}</p>
-              )}
-              {panel.parentFuseId && panel.feedAmperage && (
-                <p className="text-sm text-purple-600 font-medium">
-                  Sub-Panel • {panel.feedAmperage}A Feed
-                </p>
-              )}
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <Button variant="ghost" size="sm" onClick={() => handlePrint()}>
-              <Printer size={18} />
-              Print
-            </Button>
-            <Button variant="ghost" size="sm" onClick={handleOpenSettings} aria-label="Panel settings">
-              <Settings size={18} />
-            </Button>
-          </div>
-        </div>
+      {/* Sticky Status Bar */}
+      <StickyStatusBar
+        segments={segments}
+        onBack={() => parentPanelId ? handleNavigateToPanel(parentPanelId) : navigate('/')}
+        mainChipKind={chipKind}
+        mainChipText={chipText}
+        onOpenPanelSettings={handleOpenSettings}
+        onPrint={() => handlePrint()}
+        totalKw={showLoad ? totalKw : undefined}
+        maxKw={showLoad ? maxKw : undefined}
+        loadPercent={showLoad ? loadPercent : undefined}
+        loadStatus={showLoad ? loadStatus : undefined}
+        overloadedCount={overloadedCount}
+        warningCount={warningCount}
+      />
 
-        {/* Breadcrumbs */}
-        {hierarchy && hierarchy.length > 1 && (
-          <PanelBreadcrumbs
-            hierarchy={hierarchy}
-            onNavigate={handleNavigateToPanel}
-          />
-        )}
-
+      <div className="space-y-6 pt-4">
         {/* Editor Layout */}
         <div className="flex gap-6 relative">
           {/* Panel Tree */}
@@ -185,6 +174,7 @@ export function PanelEditor() {
                 <PanelTree
                   panel={panel as any}
                   onNavigateToSubPanel={handleNavigateToSubPanel}
+                  onOpenPanelSettings={handleOpenSettings}
                 />
               </CardBody>
             </Card>
