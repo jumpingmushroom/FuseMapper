@@ -45,7 +45,15 @@ export function RowCollapsed({
       ref={setNodeRef}
       className="flex items-center gap-4 h-12 px-2 bg-surface border-b border-hairline last:border-b-0"
     >
-      <button type="button" onClick={onExpand} aria-label={`Expand ${rowLabel}`} className="btn-ghost btn-sm">
+      <button
+        type="button"
+        onClick={onExpand}
+        onKeyDown={e => {
+          if (e.key === 'ArrowRight') { e.preventDefault(); onExpand(); }
+        }}
+        aria-label={`Expand ${rowLabel}`}
+        className="btn-ghost btn-sm focus-ring"
+      >
         <ChevronRight size={16} />
       </button>
       <div className="w-32 shrink-0 flex items-baseline gap-2">

@@ -73,7 +73,8 @@ export function JunctionBoxNode({ junctionBox, panelId }: JunctionBoxNodeProps) 
           disabled={isCreating}
           className="w-8 h-8 rounded-full border-2 border-dashed border-hairline hover:border-ink-muted
             flex items-center justify-center text-ink-muted hover:text-ink transition-colors
-            disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled:opacity-50 disabled:cursor-not-allowed focus-ring"
+          aria-label="Add socket or device"
           title="Add socket or device"
         >
           <Plus size={16} />

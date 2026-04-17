@@ -37,8 +37,12 @@ export function RowExpanded({ row, panelId, onNavigateToSubPanel, onCollapse, on
       <div className="flex items-center justify-between mb-2 px-2">
         <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={onCollapse}
-            className="text-ink-muted hover:text-ink transition-colors"
+            onKeyDown={e => {
+              if (e.key === 'ArrowLeft') { e.preventDefault(); onCollapse(); }
+            }}
+            className="text-ink-muted hover:text-ink transition-colors focus-ring"
             aria-label="Collapse row"
           >
             <ChevronDown size={18} />

@@ -77,7 +77,8 @@ export function SocketChain({ fuse, panelId }: SocketChainProps) {
           disabled={isCreating}
           className="w-8 h-8 rounded-full border-2 border-dashed border-hairline hover:border-ink-muted
             flex items-center justify-center text-ink-muted hover:text-ink transition-colors
-            disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled:opacity-50 disabled:cursor-not-allowed focus-ring"
+          aria-label="Add socket or sub-panel"
           title="Add socket or sub-panel"
         >
           <Plus size={16} />
