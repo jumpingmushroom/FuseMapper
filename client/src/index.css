@@ -71,7 +71,11 @@
 }
 
 @media print {
-  :root { --paper: #ffffff; }
+  :root { --paper: #ffffff; --surface: #ffffff; }
   .no-print { display: none !important; }
-  body { background: white; }
+  body { background: white; color: #14181c; }
+  /* Ensure table borders and card outlines are visible */
+  table { border-collapse: collapse; }
+  td, th { border: 1px solid #9ca3af !important; }
+  .card-surface { background: white !important; border: 1px solid #9ca3af !important; }
 }

@@ -87,8 +87,8 @@ export function PrintableCircuitList({ panel }: PrintableCircuitListProps) {
           <tbody>
             {/* Main Breaker Row */}
             <tr className="bg-yellow-50">
-              <td className="border border-gray-400 px-2 py-2 text-center font-bold">HOVED</td>
-              <td className="border border-gray-400 px-2 py-2">
+              <td className="border border-gray-400 px-2 py-2 text-center font-bold mono">HOVED</td>
+              <td className="border border-gray-400 px-2 py-2 mono">
                 {panel.mainBreakerAmperage ? `${panel.mainBreakerAmperage}A` : '-'}
                 {panel.mainBreakerType && ` ${panel.mainBreakerType}`}
                 {panel.mainBreakerCurveType && `/${panel.mainBreakerCurveType}`}
@@ -96,7 +96,7 @@ export function PrintableCircuitList({ panel }: PrintableCircuitListProps) {
                   <span className="text-xs text-gray-600"> ({panel.mainBreakerPoles}P)</span>
                 )}
               </td>
-              <td className="border border-gray-400 px-2 py-2 text-center text-gray-500">-</td>
+              <td className="border border-gray-400 px-2 py-2 text-center text-gray-500 mono">-</td>
               <td className="border border-gray-400 px-2 py-2 font-semibold">
                 Hovedsikring - forsyning til tavle
               </td>
@@ -126,10 +126,10 @@ export function PrintableCircuitList({ panel }: PrintableCircuitListProps) {
 
               return (
                 <tr key={fuse.id} className={!fuse.isActive ? 'bg-gray-50 text-gray-500' : ''}>
-                  <td className="border border-gray-400 px-2 py-2 text-center font-bold">
+                  <td className="border border-gray-400 px-2 py-2 text-center font-bold mono">
                     {fuse.slotNumber ?? '-'}
                   </td>
-                  <td className="border border-gray-400 px-2 py-2">
+                  <td className="border border-gray-400 px-2 py-2 mono">
                     {fuse.amperage ? `${fuse.amperage}A` : '-'}
                     {' '}{fuse.type}
                     {fuse.curveType && `/${fuse.curveType}`}
@@ -144,7 +144,7 @@ export function PrintableCircuitList({ panel }: PrintableCircuitListProps) {
                       </div>
                     )}
                   </td>
-                  <td className="border border-gray-400 px-2 py-2 text-xs">
+                  <td className="border border-gray-400 px-2 py-2 text-xs mono">
                     {fuse.cableCrossSection || '-'}
                     {fuse.circuitLength && (
                       <div className="text-gray-600">{fuse.circuitLength}m</div>
