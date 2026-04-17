@@ -73,6 +73,17 @@ export function PanelTree({ panel, onNavigateToSubPanel }: PanelTreeProps) {
         </div>
       )}
 
+      {/* Empty-state hint */}
+      {(panel.rows ?? []).length === 0 && (
+        <button
+          type="button"
+          onClick={() => setShowCreateRowModal(true)}
+          className="w-full border-2 border-dashed border-hairline rounded-md p-8 text-center hover:border-ink-muted focus-ring"
+        >
+          <p className="text-sm text-ink-muted">Click to add your first row <span className="text-slate-400">·</span> or drag from the device palette</p>
+        </button>
+      )}
+
       {/* Rows */}
       {panel.rows && panel.rows.length > 0 && (
         <div className="space-y-4">
