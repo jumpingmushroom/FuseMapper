@@ -1,5 +1,5 @@
 import { useState, useEffect, type ReactNode } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useParams, Routes, Route } from 'react-router-dom';
 import {
   LayoutDashboard,
   Home,
@@ -13,6 +13,18 @@ import { CommandPalette } from '@/components/ui/CommandPalette';
 import { AddFab } from '@/components/ui/AddFab';
 import { useCommandPalette } from '@/hooks/useCommandPalette';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { usePanel } from '@/hooks/usePanels';
+import type { PanelWithRows } from '@fusemapper/shared';
+
+/** Rendered inside a /panels/:id Route so useParams returns the panel id.
+ *  The API response includes rows even though the TS type says PanelWithFuses,
+ *  so we cast the same way PanelEditor does. */
+function CommandPaletteForPanel() {
+  const { id = '' } = useParams<{ id: string }>();
+  const { data } = usePanel(id);
+  const panel = (data ?? null) as unknown as PanelWithRows | null;
+  return <CommandPalette currentPanel={panel} />;
+}
 
 interface AppShellProps {
   children: ReactNode;
@@ -130,8 +142,11 @@ export function AppShell({ children }: AppShellProps) {
       </div>
 
       <UndoToast />
-      {/* CommandPalette — passes currentPanel=null; panel editor can provide its own instance */}
-      <CommandPalette currentPanel={null} />
+      {/* CommandPalette — receives the current panel when inside /panels/:id, otherwise null */}
+      <Routes>
+        <Route path="/panels/:id" element={<CommandPaletteForPanel />} />
+        <Route path="*" element={<CommandPalette currentPanel={null} />} />
+      </Routes>
       {/* Tablet FAB — self-gating on breakpoint and panel route */}
       <AddFab />
     </div>
