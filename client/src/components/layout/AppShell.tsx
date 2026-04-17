@@ -8,6 +8,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { UndoToast } from '@/components/ui/UndoToast';
 
 interface AppShellProps {
   children: ReactNode;
@@ -109,6 +110,8 @@ export function AppShell({ children }: AppShellProps) {
           {children}
         </main>
       </div>
+
+      <UndoToast />
     </div>
   );
 }
