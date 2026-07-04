@@ -50,6 +50,12 @@ app.use('/api/rooms', roomsRouter);
 app.use('/api/migrations', migrationsRouter);
 app.use('/api', exportRouter);
 
+// Unknown API routes must return a JSON 404, not fall through to the SPA
+// index.html (which would 200 and break the client's data.data unwrapping).
+app.all('/api/*', (_req, res) => {
+  res.status(404).json({ success: false, message: 'Not found' });
+});
+
 // Serve static files in production
 if (isProduction) {
   const clientPath = path.join(__dirname, '../../client/dist');

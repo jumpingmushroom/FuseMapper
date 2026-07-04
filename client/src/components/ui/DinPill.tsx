@@ -87,6 +87,12 @@ export function DinPill(props: DinPillProps) {
         tabIndex={0}
         aria-label={`Empty slot ${props.circuitNumber}`}
         onClick={props.onClick}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            props.onClick?.();
+          }
+        }}
         style={{ flexGrow: 1, flexBasis: 0 }}
         className="h-7 border border-dashed border-slate-300 rounded-sm mx-0.5 flex items-center justify-center mono text-xs text-slate-400 focus-ring"
       >

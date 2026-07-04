@@ -17,7 +17,7 @@ interface Feeding {
   rowLabel: string;
   fuse: PanelWithRows['rows'][number]['fuses'][number];
   loadPercent: number;
-  deviceNames: string[];
+  deviceNames: { id: string; name: string }[];
 }
 
 export function RoomExpanded({ room, panels, rooms }: RoomExpandedProps) {
@@ -29,10 +29,10 @@ export function RoomExpanded({ room, panels, rooms }: RoomExpandedProps) {
     for (const panel of panels) {
       for (const row of panel.rows ?? []) {
         for (const fuse of row.fuses ?? []) {
-          const deviceNames: string[] = [];
-          const collect = (device: { roomId: string | null; name: string }, inheritedRoomId?: string | null) => {
+          const deviceNames: { id: string; name: string }[] = [];
+          const collect = (device: { id: string; roomId: string | null; name: string }, inheritedRoomId?: string | null) => {
             const effective = device.roomId ?? inheritedRoomId ?? null;
-            if (effective === room.id) deviceNames.push(device.name);
+            if (effective === room.id) deviceNames.push({ id: device.id, name: device.name });
           };
           for (const s of fuse.sockets ?? []) {
             for (const d of s.devices ?? []) collect(d, s.roomId);
@@ -52,7 +52,7 @@ export function RoomExpanded({ room, panels, rooms }: RoomExpandedProps) {
             });
             out.push({
               panelId: panel.id, panelName: panel.name,
-              rowId: row.id, rowLabel: row.label ?? `Row ${row.position}`,
+              rowId: row.id, rowLabel: row.label ?? `Row ${row.position + 1}`,
               fuse, loadPercent: load.loadPercentage, deviceNames,
             });
           }
@@ -81,9 +81,9 @@ export function RoomExpanded({ room, panels, rooms }: RoomExpandedProps) {
       ) : null}
       <h3 className="text-base font-medium text-ink">Devices in {room.name}</h3>
       <ul className="divide-y divide-hairline">
-        {feeding.flatMap(f => f.deviceNames.map(name => (
-          <li key={`${f.fuse.id}-${name}`} className="py-2 flex items-baseline justify-between">
-            <span className="text-sm text-ink">{name}</span>
+        {feeding.flatMap(f => f.deviceNames.map(d => (
+          <li key={`${f.fuse.id}-${d.id}`} className="py-2 flex items-baseline justify-between">
+            <span className="text-sm text-ink">{d.name}</span>
             <span className="mono text-xs text-ink-muted">
               {f.panelName} · {f.rowLabel} · #{f.fuse.slotNumber}
             </span>

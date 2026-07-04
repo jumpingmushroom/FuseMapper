@@ -25,7 +25,7 @@ const createDeviceSchema = z.object({
   estimatedWattage: z.number().int().min(0).max(50000).optional().nullable(),
   isHardwired: z.boolean().default(false),
   notes: z.string().max(500).optional().nullable(),
-  sortOrder: z.number().int().default(0),
+  sortOrder: z.number().int().optional(),
 });
 
 const updateDeviceSchema = createDeviceSchema.partial();
@@ -97,20 +97,21 @@ router.post('/', async (req, res, next) => {
       throw new ApiError(400, 'Device can only have one parent (socketId, fuseId, or junctionBoxId)');
     }
 
-    // Get max sortOrder for the target socket, fuse, or junction box
-    if (data.socketId && data.sortOrder === 0) {
+    // Append to the end only when the caller didn't specify a position, so an
+    // explicit sortOrder: 0 (insert first) is respected instead of overridden.
+    if (data.socketId && data.sortOrder === undefined) {
       const maxOrder = await prisma.device.aggregate({
         where: { socketId: data.socketId },
         _max: { sortOrder: true },
       });
       data.sortOrder = (maxOrder._max.sortOrder ?? -1) + 1;
-    } else if (data.fuseId && data.sortOrder === 0) {
+    } else if (data.fuseId && data.sortOrder === undefined) {
       const maxOrder = await prisma.device.aggregate({
         where: { fuseId: data.fuseId },
         _max: { sortOrder: true },
       });
       data.sortOrder = (maxOrder._max.sortOrder ?? -1) + 1;
-    } else if (data.junctionBoxId && data.sortOrder === 0) {
+    } else if (data.junctionBoxId && data.sortOrder === undefined) {
       const maxOrder = await prisma.device.aggregate({
         where: { junctionBoxId: data.junctionBoxId },
         _max: { sortOrder: true },

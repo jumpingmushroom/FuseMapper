@@ -169,7 +169,7 @@ export function PrintableCircuitList({ panel }: PrintableCircuitListProps) {
 
             {allFuses.length === 0 && (
               <tr>
-                <td colSpan={4} className="border border-gray-400 px-2 py-4 text-center text-gray-500">
+                <td colSpan={5} className="border border-gray-400 px-2 py-4 text-center text-gray-500">
                   Ingen kurser konfigurert
                 </td>
               </tr>

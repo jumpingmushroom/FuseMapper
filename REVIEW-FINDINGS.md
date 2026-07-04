@@ -135,42 +135,49 @@ FuseMapper is a well-organized, self-hosted panel-mapping app: clean monorepo la
 - **Verification:** Point a panel's `parentFuseId` at one of its own descendant fuses via sqlite3 and request the hierarchy — expect an error response, not a hang.
 
 ### [SEV-4] Dead code: MainBreakerNode, PanelBreadcrumbs, calculateLoadFromDevices, deprecated RowNode props
+> **DEFERRED:** SEV-4 dead-code deletion spanning multiple files/components; not trivial and out of scope for this pass (per "skip SEV-4 unless trivial"). Note `calculateLoadFromDevices` is now confirmed dead after the threshold refactor (`calculateLoad` no longer duplicates the logic).
 - **File:** client/src/components/panel/MainBreakerNode.tsx (266 lines, exported only via the unused barrel components/panel/index.ts); client/src/components/panel/PanelBreadcrumbs.tsx (no importers); packages/shared/src/utils/load-calculator.ts:75-101 (`calculateLoadFromDevices`, no callers); client/src/components/panel/RowNode.tsx:18-22 (`isCollapsed`/`onToggleCollapse` accepted but unused)
 - **Issue:** Verified by tracing imports across the repo (including barrels): nothing renders MainBreakerNode or PanelBreadcrumbs, nothing calls `calculateLoadFromDevices`, and the whole `components/panel/index.ts` barrel has zero importers. Dead UI for the main breaker is confusing because the sticky status bar chip replaced it.
 - **Suggested fix:** Delete the two components, the legacy helper, the unused barrel, and the deprecated props.
 - **Verification:** `npm run typecheck && npm run build` after deletion.
 
 ### [SEV-4] `npm run lint` cannot work — eslint is not installed anywhere
+> **DEFERRED:** the fix (add a full eslint setup, or remove the advertised scripts) is a tooling-direction decision for the maintainer, not a trivial mechanical change; left as-is per "skip SEV-4 unless trivial".
 - **File:** package.json:24 (root `lint` delegates to client); client/package.json:12 (`eslint . --ext ts,tsx ...` with no eslint in any devDependencies)
 - **Issue:** The advertised lint script fails with "eslint: not found"; there is also no eslint config file in the repo. Doc/config drift — the script promises a gate that doesn't exist.
 - **Suggested fix:** Either add eslint (+ typescript-eslint, react plugins, config) or remove the scripts until linting is actually set up.
 - **Verification:** `npm run lint` exits 0 (or the script is gone).
 
 ### [SEV-4] Empty DIN-rail slots are focusable "buttons" that ignore the keyboard
+> **FIXED (trivial):** added an Enter/Space `onKeyDown` handler to the empty-slot pill so it activates like the real fuse pill.
 - **File:** client/src/components/ui/DinPill.tsx:84-97
 - **Issue:** The empty-slot pill is a `div` with `role="button"` and `tabIndex={0}` but no `onKeyDown`, so Enter/Space do nothing — violating the project's a11y conventions that real buttons follow elsewhere.
 - **Suggested fix:** Use a `<button type="button">` (like the fuse pill) or add an Enter/Space key handler.
 - **Verification:** Tab to an empty slot in a collapsed row and press Enter — the row should expand.
 
 ### [SEV-4] Printable circuit list empty-state row spans 4 of 5 columns
+> **FIXED (trivial):** `colSpan={4}` → `colSpan={5}`.
 - **File:** client/src/components/panel/PrintableCircuitList.tsx:172
 - **Issue:** The table has five columns (Kurs nr., Vern, Kabel, Hva kursen går til, Merknader) but the "Ingen kurser konfigurert" cell uses `colSpan={4}`, leaving a stray empty cell in the printed NEK document.
 - **Suggested fix:** `colSpan={5}`.
 - **Verification:** Print an empty panel and check the table renders one full-width row.
 
 ### [SEV-4] Unknown `/api/*` GETs return the SPA's index.html with HTTP 200 in production
+> **FIXED (trivial):** added `app.all('/api/*', …)` returning a JSON 404 before the static fallback. Verified: `GET /api/nope` → 404 `{"success":false,"message":"Not found"}`.
 - **File:** server/src/index.ts:54-60
 - **Issue:** The catch-all `app.get('*')` sits after the API routers, so a typo'd or removed API GET route silently returns HTML with 200 instead of a JSON 404 — confusing for the client's `data.data` unwrapping (yields `undefined`) and for debugging.
 - **Suggested fix:** Before the static fallback, add `app.all('/api/*', ...)` returning a JSON 404.
 - **Verification:** `curl -i localhost:3050/api/nope` returns `404` JSON, while `/panels/abc` still serves the SPA.
 
 ### [SEV-4] Room label off-by-one in RoomExpanded; duplicate React keys possible for same-name devices
+> **FIXED (trivial):** `Row ${row.position}` → `Row ${row.position + 1}` (matches RowNode); `deviceNames` now carries `{id, name}` so the list keys by device id instead of name. (Line numbers were stale — file is 99 lines.)
 - **File:** client/src/components/rooms/RoomExpanded.tsx:698 (`Row ${row.position}` — everywhere else uses `position + 1`); 728 (`key={`${f.fuse.id}-${name}`}` collides when a fuse feeds two devices with identical names)
 - **Issue:** The reverse-lens view labels "Row 1" as "Row 0" (template rows start at position 1, hand-created rows at 0, so the display is inconsistent either way); duplicate keys cause React reconciliation warnings/glitches for repeated device names.
 - **Suggested fix:** Reuse the same label logic as RowNode; key the list by device id (pass ids through `deviceNames`).
 - **Verification:** Expand a room fed by row position 0 and by two "Ceiling Light" devices on one fuse; label reads "Row 1" and no key warning in console.
 
 ### [SEV-4] Devices with explicit `sortOrder: 0` get silently re-ordered to the end
+> **FIXED (trivial):** `sortOrder` is now optional (no `.default(0)`) and the append-to-end branch checks `=== undefined`, so an explicit `sortOrder: 0` is respected. Verified live: POSTing `sortOrder: 0` to a non-empty socket stores 0.
 - **File:** server/src/routes/devices.ts:100-119
 - **Issue:** The create route uses `sortOrder === 0` (the schema default) as the "not provided" sentinel, so a caller intentionally inserting at position 0 is moved to max+1 instead.
 - **Suggested fix:** Make `sortOrder` optional in the schema (no default) and check `=== undefined`, as the other routes do.
