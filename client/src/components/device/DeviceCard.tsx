@@ -25,34 +25,38 @@ export function DeviceCard({ device, panelId, compact, isDragging: externalDragg
 
   if (compact) {
     return (
-      <div
-        ref={setNodeRef}
-        {...listeners}
-        {...attributes}
-        className={`flex items-center gap-1 text-[10px] text-ink-muted cursor-grab
-          ${dragging ? 'opacity-50' : ''}
-        `}
-        onClick={(e) => {
-          e.stopPropagation();
-          setShowModal(true);
-        }}
-      >
-        <DeviceIcon icon={device.icon} size={12} />
-        <span className="truncate">{device.name}</span>
-        {device.room && (
-          <div
-            className="w-2 h-2 rounded-full flex-shrink-0"
-            style={{ backgroundColor: device.room.color }}
-          />
-        )}
+      <>
+        <div
+          ref={setNodeRef}
+          {...listeners}
+          {...attributes}
+          className={`flex items-center gap-1 text-[10px] text-ink-muted cursor-grab
+            ${dragging ? 'opacity-50' : ''}
+          `}
+          onClick={(e) => {
+            e.stopPropagation();
+            setShowModal(true);
+          }}
+        >
+          <DeviceIcon icon={device.icon} size={12} />
+          <span className="truncate">{device.name}</span>
+          {device.room && (
+            <div
+              className="w-2 h-2 rounded-full flex-shrink-0"
+              style={{ backgroundColor: device.room.color }}
+            />
+          )}
+        </div>
 
+        {/* Rendered as a sibling (not inside the click-to-open div) so React
+            does not re-propagate the modal's click events back to onClick. */}
         <DeviceModal
           open={showModal}
           onClose={() => setShowModal(false)}
           device={device}
           panelId={panelId}
         />
-      </div>
+      </>
     );
   }
 
