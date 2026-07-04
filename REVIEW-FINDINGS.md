@@ -62,6 +62,7 @@ FuseMapper is a well-organized, self-hosted panel-mapping app: clean monorepo la
 - **Verification:** Delete a fuse with two sockets and a device, press Undo, confirm the restored fuse shows its sockets/devices (or the honest copy).
 
 ### [SEV-3] `PATCH /api/devices/:id/move` can leave a device with two parents; the "one parent" guard contains a dead clause
+> **FIXED:** move now writes all three parent FKs explicitly (`socketId ?? null`, etc.) so untargeted parents are nulled — a device can no longer keep an old parent. Removed the dead `!(socketId && isHardwired && parentCount === 1)` clause (unreachable inside the `parentCount > 1` branch). Verified: moving a socket-attached device with `{fuseId}` only leaves `socketId` null.
 - **File:** server/src/routes/devices.ts:146-198 (move), 93-98 (create guard), 152-156 (move guard)
 - **Issue:** The move endpoint only updates fields present in the request, so `{ fuseId: "x" }` without explicit `socketId: null` leaves the old `socketId` set — the device is then counted twice in load calculations. The guard checks only the request payload, not the resulting row state. The current DnD client always sends explicit nulls, so this is latent, but any other caller (curl, future code) can corrupt state. Separately, the exception clause `!(socketId && isHardwired && parentCount === 1)` is inside a `parentCount > 1` branch, so it can never be true — dead logic that obscures intent.
 - **Evidence:** `data: { socketId: socketId !== undefined ? socketId : undefined, ... }` — undefined means "keep".
@@ -69,6 +70,7 @@ FuseMapper is a well-organized, self-hosted panel-mapping app: clean monorepo la
 - **Verification:** Move a socket-attached device with body `{"fuseId": "<id>"}` only; fetch it and assert `socketId` is null.
 
 ### [SEV-3] Fuse can be attached to a row belonging to a different panel
+> **FIXED:** `validateRowCapacity` now takes an expected panelId and throws 400 "Row belongs to a different panel" on mismatch; the panel fuse-create passes `data.panelId` and the fuse PATCH fetches the fuse's panelId first. Verified: both creating and PATCHing a fuse with a row from another panel return 400.
 - **File:** server/src/routes/fuses.ts:103-121 (PATCH accepts any rowId); server/src/routes/panels.ts:310-339 (create likewise); validateRowCapacity (fuses.ts:41-64) never checks `row.panelId`
 - **Issue:** Neither create nor update verifies that the target row belongs to the fuse's panel. A stale client cache or scripted call can produce a fuse whose `panelId` is A but whose `rowId` is in panel B; it then renders inside panel B's row while counting toward panel A's totals, and `@@unique([panelId, slotNumber])` no longer protects the visual slot layout.
 - **Evidence:** `validateRowCapacity` loads the row only to count fuses.
@@ -112,12 +114,14 @@ FuseMapper is a well-organized, self-hosted panel-mapping app: clean monorepo la
 - **Verification:** Set a fuse to ~95% load and check the fuse card, sticky bar counters, dashboard card and phone list all agree.
 
 ### [SEV-3] Junction-box device route accepts free-form icon/category, bypassing the enum validation
+> **FIXED:** exported `iconEnum`/`categoryEnum` from devices.ts and reused them in the junction-box device schema. Verified: `icon:"unicorn"` → 400, `icon:"ceiling-light"` → 201.
 - **File:** server/src/routes/junction-boxes.ts:197-205 vs server/src/routes/devices.ts:8-15
 - **Issue:** `POST /api/junction-boxes/:id/devices` validates `icon`/`category` as any ≤50-char string while the main devices route enforces enums. Invalid values are stored and fall back to the generic icon in the UI; export/import then propagates them.
 - **Suggested fix:** Import the `iconEnum`/`categoryEnum` from a shared module and reuse them here.
 - **Verification:** POST a device with `icon: "unicorn"` to the junction-box route — expect 400.
 
 ### [SEV-3] Panel hierarchy walker has no cycle guard or depth limit
+> **FIXED:** the walk now tracks visited panel ids and throws 409 "Panel hierarchy contains a cycle" instead of looping forever. Verified: after crafting a cycle via a direct DB edit, `GET /api/panels/:id/hierarchy` returns 409, not a hang.
 - **File:** server/src/routes/panels.ts:176-202
 - **Issue:** `GET /api/panels/:id/hierarchy` walks `parentFuse.panel` upward in an unbounded loop with one query per level. Today the API cannot create a cycle (`updatePanelSchema` has no `parentFuseId`), so this is latent — but a manual DB edit or a future "re-parent panel" feature would hang the request forever. Marked SEV-3 for the uncertainty rather than active breakage.
 - **Suggested fix:** Track visited panel ids and break (or cap depth at, say, 20) with a 500/409 on cycle detection.

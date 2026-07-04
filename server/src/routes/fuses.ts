@@ -38,7 +38,7 @@ const createFuseSchema = z.object({
 const updateFuseSchema = createFuseSchema.partial().omit({ panelId: true });
 
 // Helper function to validate row capacity
-async function validateRowCapacity(rowId: string, excludeFuseId?: string) {
+async function validateRowCapacity(rowId: string, excludeFuseId?: string, expectedPanelId?: string) {
   const row = await prisma.row.findUnique({
     where: { id: rowId },
     include: { _count: { select: { fuses: true } } },
@@ -46,6 +46,11 @@ async function validateRowCapacity(rowId: string, excludeFuseId?: string) {
 
   if (!row) {
     throw new ApiError(404, 'Row not found');
+  }
+
+  // The row must belong to the same panel as the fuse.
+  if (expectedPanelId && row.panelId !== expectedPanelId) {
+    throw new ApiError(400, 'Row belongs to a different panel');
   }
 
   // Count fuses in row (excluding the fuse being updated if applicable)
@@ -104,9 +109,17 @@ router.patch('/:id', async (req, res, next) => {
   try {
     const data = updateFuseSchema.parse(req.body);
 
-    // If moving to a new row, validate row capacity
+    // If moving to a new row, validate capacity and that the row is in this
+    // fuse's own panel.
     if (data.rowId) {
-      await validateRowCapacity(data.rowId, req.params.id);
+      const existing = await prisma.fuse.findUnique({
+        where: { id: req.params.id },
+        select: { panelId: true },
+      });
+      if (!existing) {
+        throw new ApiError(404, 'Fuse not found');
+      }
+      await validateRowCapacity(data.rowId, req.params.id, existing.panelId);
     }
 
     const fuse = await prisma.fuse.update({

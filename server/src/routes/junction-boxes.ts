@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../db.js';
 import { ApiError } from '../middleware/error-handler.js';
 import { generateSocketLabel, generateJunctionBoxLabel } from '@fusemapper/shared';
+import { iconEnum, categoryEnum } from './devices.js';
 
 const router = Router();
 
@@ -197,8 +198,8 @@ router.post('/:junctionBoxId/sockets', async (req, res, next) => {
 const createDeviceSchema = z.object({
   junctionBoxId: z.string(),
   name: z.string().min(1).max(100),
-  icon: z.string().max(50).optional(),
-  category: z.string().max(50).optional(),
+  icon: iconEnum.optional(),
+  category: categoryEnum.optional(),
   estimatedWattage: z.number().int().min(0).optional(),
   roomId: z.string().optional(),
   notes: z.string().max(500).optional(),

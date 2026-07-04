@@ -176,8 +176,17 @@ router.get('/:id/hierarchy', async (req, res, next) => {
     const hierarchy = [];
     let currentPanel: typeof panel | null = panel;
 
+    // Guard against cycles (e.g. a manual DB edit pointing a panel at one of
+    // its own descendants) so the walk can't loop forever.
+    const visited = new Set<string>();
+
     // Traverse up to root panel
     while (currentPanel) {
+      if (visited.has(currentPanel.id)) {
+        throw new ApiError(409, 'Panel hierarchy contains a cycle');
+      }
+      visited.add(currentPanel.id);
+
       hierarchy.unshift({
         id: currentPanel.id,
         name: currentPanel.name,
@@ -292,7 +301,7 @@ const fuseIncludes = {
 };
 
 // Helper function to validate row capacity
-async function validateRowCapacity(rowId: string) {
+async function validateRowCapacity(rowId: string, expectedPanelId?: string) {
   const row = await prisma.row.findUnique({
     where: { id: rowId },
     include: { _count: { select: { fuses: true } } },
@@ -300,6 +309,11 @@ async function validateRowCapacity(rowId: string) {
 
   if (!row) {
     throw new ApiError(404, 'Row not found');
+  }
+
+  // The row must belong to the same panel as the fuse.
+  if (expectedPanelId && row.panelId !== expectedPanelId) {
+    throw new ApiError(400, 'Row belongs to a different panel');
   }
 
   if (row._count.fuses >= row.maxFuses) {
@@ -317,9 +331,9 @@ router.post('/:panelId/fuses', async (req, res, next) => {
       panelId: req.params.panelId,
     });
 
-    // Validate row capacity if rowId is provided
+    // Validate row capacity and panel ownership if rowId is provided
     if (data.rowId) {
-      await validateRowCapacity(data.rowId);
+      await validateRowCapacity(data.rowId, data.panelId);
     }
 
     // Auto-increment sortOrder if not provided

@@ -5,8 +5,8 @@ import { ApiError } from '../middleware/error-handler.js';
 
 const router = Router();
 
-const categoryEnum = z.enum(['appliance', 'lighting', 'outlet', 'heating', 'other']);
-const iconEnum = z.enum([
+export const categoryEnum = z.enum(['appliance', 'lighting', 'outlet', 'heating', 'other']);
+export const iconEnum = z.enum([
   'dishwasher', 'washing-machine', 'oven', 'fridge', 'microwave', 'dryer', 'freezer', 'hood',
   'ceiling-light', 'lamp', 'led-strip', 'outdoor-light',
   'wall-outlet', 'kitchen-outlet',
@@ -148,10 +148,10 @@ router.patch('/:id/move', async (req, res, next) => {
   try {
     const { socketId, fuseId, junctionBoxId, isHardwired, sortOrder } = moveDeviceSchema.parse(req.body);
 
-    // Validate: device can only have one parent
-    // Exception: socketId + isHardwired is allowed
+    // Validate: device can only have one parent (socketId, fuseId, or junctionBoxId).
+    // isHardwired is a flag, not a parent, so it never relaxes this.
     const parentCount = [socketId, fuseId, junctionBoxId].filter(id => id !== null && id !== undefined).length;
-    if (parentCount > 1 && !(socketId && isHardwired && parentCount === 1)) {
+    if (parentCount > 1) {
       throw new ApiError(400, 'Device can only have one parent (socketId, fuseId, or junctionBoxId)');
     }
 
@@ -180,12 +180,15 @@ router.patch('/:id/move', async (req, res, next) => {
       newSortOrder = 0;
     }
 
+    // Treat a move as a full reassignment: write all three parent FKs
+    // explicitly, nulling any not targeted, so a device can never end up with
+    // two parents (which would double-count it in load calculations).
     const device = await prisma.device.update({
       where: { id: req.params.id },
       data: {
-        socketId: socketId !== undefined ? socketId : undefined,
-        fuseId: fuseId !== undefined ? fuseId : undefined,
-        junctionBoxId: junctionBoxId !== undefined ? junctionBoxId : undefined,
+        socketId: socketId ?? null,
+        fuseId: fuseId ?? null,
+        junctionBoxId: junctionBoxId ?? null,
         isHardwired: isHardwired !== undefined ? isHardwired : undefined,
         sortOrder: newSortOrder
       },
