@@ -237,3 +237,62 @@ FuseMapper is a well-organized, self-hosted panel-mapping app: clean monorepo la
 - Test files were read for coverage assessment, not line-by-line review
 - `.claude/settings.local.json` (local tool config, not application source)
 - TriliumNext documentation sync was skipped (read-only review; no project change to document)
+
+## Fix Session Summary
+
+Worked SEV-1 → SEV-2 → SEV-3 in order, then the trivial SEV-4s. Every finding
+was re-verified against the current code before touching anything; none were
+invalid (a couple carried stale line numbers — DeviceCard and RoomExpanded had
+been shortened since the review — but the defects themselves were real, noted
+inline). Baseline was 71 passing tests; after the session, **84 pass** (added
+Modal, DeviceCard, and load-calculator threshold tests) with a clean typecheck
+and production build across all three workspaces. One finding surfaced a real
+bug in its own suggested fix: the DeviceCard modal portal alone does **not**
+stop the re-open because React re-propagates a portal's synthetic events
+through the React tree — caught by a regression test, fixed structurally.
+
+### Fixed
+
+**SEV-1**
+- Docker entrypoint: timestamped SQLite backup (keep 10) before schema sync; dropped `--accept-data-loss`.
+
+**SEV-2**
+- Export unwrap: response wrapped as `{ data, success }`; export failures surfaced in Settings UI. (live round-trip verified)
+- Export/import model coverage: full tree (rows, all fuse fields, junction boxes, hardwired devices, sub-panel links, room code) mirrored; import rewritten with a sub-panel relink pass; v3.0.0. (identical seed→export→wipe→import snapshots)
+- NEK cable fields accepted on fuse create (panels.ts schema drift closed).
+- Compact DeviceCard modal no longer re-opens on Cancel/X/backdrop (structural move + `createPortal`; regression test).
+- Prisma errors mapped in the error handler: P2002→409, P2025→404, P2003→400. (live verified)
+
+**SEV-3**
+- Device move writes all three parent FKs (no double-parent); dead guard clause removed.
+- Fuse create/update reject a row from another panel.
+- Junction-box device route reuses the shared icon/category enums.
+- Hierarchy walker guards against cycles (409, no hang).
+- Cleared text fields persist as null (modals send null; server schemas + shared types nullable).
+- Select honors `disabled` options (FULL rows unselectable).
+- Load-status thresholds unified via shared `statusOf`/`isOverloaded` across all views (threshold unit test).
+- Fuse-delete undo copy is honest about lost children; undo now offered for unassigned fuses too.
+- Command palette no longer hijacks Tab; focus trap + focus restore added.
+- Global `MutationCache.onError` toast so failed mutations always give feedback.
+- Panel fuse-create check-then-act made transactional.
+
+**SEV-4 (trivial only)**
+- Print empty-state `colSpan` 4→5; unknown `/api/*`→JSON 404; explicit `sortOrder: 0` respected; empty DIN pill keyboard-activatable; RoomExpanded row label off-by-one + device-id keys.
+
+### Disputed
+
+- None. All findings reproduced.
+
+### Deferred
+
+- **[SEV-3] Fully transactional check-then-act everywhere + max-suffix labels** — did the highest-value path (fuse-create); the remaining socket/JB sortOrder paths and the room-count→max-suffix label change are low-value for single-writer SQLite and the label change alters product semantics. Sub-panel/slot/position races are already guarded by DB unique constraints (now 409s).
+- **[SEV-4] Dead-code deletion** (MainBreakerNode, PanelBreadcrumbs, `calculateLoadFromDevices`, unused barrel, deprecated props) — multi-file cleanup, not trivial.
+- **[SEV-4] `npm run lint` broken** — adding an eslint setup vs. removing the scripts is a maintainer tooling decision.
+- **Shared `Modal` focus trap** — the finding's lower-priority sub-item (Tab already works there); only the command palette trap was added.
+
+### Verification notes
+
+- Server has no test harness, so SEV-1/2/3 server fixes were verified by driving a live `tsx` server against throwaway SQLite DBs (round-trips, error codes, field clearing, cross-panel/capacity rejects, cycle guard). Scripts live in the session scratchpad.
+- `npm run typecheck`, `npm run test` (84 passing), and `npm run build` are all green.
+- Docker rebuild for the SEV-1 entrypoint was not run here (no Docker in this session); the shell logic was syntax-checked and its backup/prune path exercised locally.
+- TriliumNext docs were not updated in this pass.
