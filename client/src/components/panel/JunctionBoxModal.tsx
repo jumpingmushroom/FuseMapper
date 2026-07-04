@@ -49,9 +49,9 @@ export function JunctionBoxModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const data: UpdateJunctionBoxInput = {
-      label: formData.label || undefined,
+      label: formData.label || null,
       roomId: formData.roomId || null,
-      notes: formData.notes || undefined,
+      notes: formData.notes || null,
     };
     await onSubmit(data);
   };

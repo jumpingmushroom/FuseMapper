@@ -84,6 +84,7 @@ FuseMapper is a well-organized, self-hosted panel-mapping app: clean monorepo la
 - **Verification:** Fire 5 parallel fuse-creates at a row with one free slot; at most one should succeed.
 
 ### [SEV-3] Cleared text fields can never be persisted (edit modals send `undefined` instead of `null`)
+> **FIXED:** edit modals now send `null` (not `undefined`) for emptied clearable strings — FuseModal (label/manufacturer/model/notes/deviceUrl/cableCrossSection), SocketModal & JunctionBoxModal (label/notes), PanelEditor (location); the corresponding server schemas and shared Update/Create input types accept `.nullable()` for those fields. Verified live: setting then clearing a fuse note/manufacturer/cable, a socket label, and a panel location all persist as null.
 - **File:** client/src/components/panel/FuseModal.tsx:110-131 (handleSubmit `x || undefined`); SocketModal.tsx:52-58; JunctionBoxModal.tsx:52-58; PanelEditor.tsx:100 (`location: formData.location || undefined`)
 - **Issue:** Emptying label, notes, manufacturer, model, deviceUrl, cable cross-section, or panel location and pressing Save silently keeps the old value: `'' || undefined` drops the key from the JSON body, and the PATCH schemas treat missing keys as "no change". The server schemas mostly don't accept `null` for these fields either, so this needs both sides touched. (Room clearing works because those modals send `roomId: null`, which the schemas accept.)
 - **Suggested fix:** Make the update schemas accept `.nullable()` for clearable string fields and have the modals send `null` for emptied inputs (the `mainBreaker*` fields in PanelEditor already do this correctly).
@@ -96,6 +97,7 @@ FuseMapper is a well-organized, self-hosted panel-mapping app: clean monorepo la
 - **Verification:** Open ⌘K, press Tab — focus should move to the next control, not flip modes.
 
 ### [SEV-3] `Select` silently ignores the `disabled` option flag — "FULL" rows in FuseModal are selectable
+> **FIXED:** added `disabled?: boolean` to the Select option type and forward it to `<option disabled=…>`. FuseModal already passed `disabled: !row.hasSpace`, so full rows are now greyed out and unselectable.
 - **File:** client/src/components/ui/Select.tsx:33-37 (option render); client/src/components/panel/FuseModal.tsx:179 (passes `disabled: !row.hasSpace`)
 - **Issue:** FuseModal marks full rows as disabled, but `Select`'s option type has no `disabled` field and the render doesn't forward it, so users can pick a full row and only find out via the server's 400 (which the modal doesn't display — the rejection propagates to an unhandled promise).
 - **Suggested fix:** Add `disabled?: boolean` to the option type and render `<option disabled={option.disabled}>`.

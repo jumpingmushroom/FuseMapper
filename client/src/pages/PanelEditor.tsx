@@ -96,7 +96,7 @@ export function PanelEditor() {
       id: panel.id,
       data: {
         name: formData.name,
-        location: formData.location || undefined,
+        location: formData.location || null,
         mainBreakerAmperage: formData.mainBreakerAmperage,
         mainBreakerType: formData.mainBreakerType,
         mainBreakerPoles: formData.mainBreakerPoles,

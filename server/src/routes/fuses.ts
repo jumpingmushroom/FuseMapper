@@ -13,25 +13,25 @@ const spdClassEnum = z.enum(['Type1', 'Type2', 'Type3']).nullable();
 const createFuseSchema = z.object({
   panelId: z.string(),
   rowId: z.string().optional(),
-  label: z.string().max(100).optional(),
+  label: z.string().max(100).nullable().optional(),
   sortOrder: z.number().int().min(0).optional(),
   slotNumber: z.number().int().min(1).max(999).optional(),
   poles: z.number().int().min(1).max(4).default(1),
   amperage: z.number().int().min(1).max(125).optional(),
   type: fuseTypeEnum.default('MCB'),
   curveType: curveTypeEnum.optional(),
-  manufacturer: z.string().max(100).optional(),
-  model: z.string().max(100).optional(),
+  manufacturer: z.string().max(100).nullable().optional(),
+  model: z.string().max(100).nullable().optional(),
   isActive: z.boolean().default(true),
   color: z.string().max(20).optional(),
-  notes: z.string().max(500).optional(),
-  deviceUrl: z.string().url().max(500).optional(),
+  notes: z.string().max(500).nullable().optional(),
+  deviceUrl: z.union([z.string().url().max(500), z.literal('')]).nullable().optional(),
   // SPD-specific fields
   spdVoltageRating: z.number().int().min(100).max(1000).optional(),
   spdSurgeCurrentRating: z.number().int().min(1).max(200).optional(),
   spdClass: spdClassEnum.optional(),
   // NEK 400:2022 § 514.5.1 required fields
-  cableCrossSection: z.string().max(50).optional(),
+  cableCrossSection: z.string().max(50).nullable().optional(),
   circuitLength: z.number().int().min(0).max(9999).optional(),
 });
 

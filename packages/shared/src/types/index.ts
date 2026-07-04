@@ -40,7 +40,7 @@ export interface CreatePanelInput {
 
 export interface UpdatePanelInput {
   name?: string;
-  location?: string;
+  location?: string | null;
   mainBreakerAmperage?: number | null;
   mainBreakerType?: string | null;
   mainBreakerPoles?: number;
@@ -131,43 +131,43 @@ export interface Fuse {
 export interface CreateFuseInput {
   panelId: string;
   rowId?: string;
-  label?: string;
+  label?: string | null;
   sortOrder?: number;
   slotNumber?: number;
   poles?: number;
   amperage?: number;
   type?: FuseType;
   curveType?: CurveType;
-  manufacturer?: string;
-  model?: string;
+  manufacturer?: string | null;
+  model?: string | null;
   isActive?: boolean;
   color?: string;
-  notes?: string;
-  deviceUrl?: string;
+  notes?: string | null;
+  deviceUrl?: string | null;
   // SPD-specific fields
   spdVoltageRating?: number;
   spdSurgeCurrentRating?: number;
   spdClass?: SpdClass;
   // NEK 400:2022 § 514.5.1 fields
-  cableCrossSection?: string;
+  cableCrossSection?: string | null;
   circuitLength?: number;
 }
 
 export interface UpdateFuseInput {
   rowId?: string | null;
-  label?: string;
+  label?: string | null;
   sortOrder?: number;
   slotNumber?: number | null;
   poles?: number;
   amperage?: number;
   type?: FuseType;
   curveType?: CurveType;
-  manufacturer?: string;
-  model?: string;
+  manufacturer?: string | null;
+  model?: string | null;
   isActive?: boolean;
   color?: string;
-  notes?: string;
-  deviceUrl?: string;
+  notes?: string | null;
+  deviceUrl?: string | null;
   // SPD-specific fields
   spdVoltageRating?: number | null;
   spdSurgeCurrentRating?: number | null;
@@ -201,7 +201,7 @@ export interface CreateJunctionBoxInput {
 }
 
 export interface UpdateJunctionBoxInput {
-  label?: string;
+  label?: string | null;
   sortOrder?: number;
   roomId?: string | null;
   notes?: string | null;
@@ -236,7 +236,7 @@ export interface CreateSocketInput {
 }
 
 export interface UpdateSocketInput {
-  label?: string;
+  label?: string | null;
   sortOrder?: number;
   roomId?: string | null;
   notes?: string | null;

@@ -7,10 +7,10 @@ import { generateSocketLabel } from '@fusemapper/shared';
 const router = Router();
 
 const updateSocketSchema = z.object({
-  label: z.string().max(100).optional(),
+  label: z.string().max(100).nullable().optional(),
   sortOrder: z.number().int().min(0).optional(),
   roomId: z.string().optional().nullable(),
-  notes: z.string().max(500).optional(),
+  notes: z.string().max(500).nullable().optional(),
 });
 
 // Standard includes for socket queries

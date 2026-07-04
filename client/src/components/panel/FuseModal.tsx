@@ -102,24 +102,26 @@ export function FuseModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const data: FuseFormData = {
-      label: formData.label || undefined,
+      // Send null (not undefined) for cleared text fields so the PATCH actually
+      // clears them instead of dropping the key and keeping the old value.
+      label: formData.label || null,
       rowId: formData.rowId,
       slotNumber: formData.slotNumber,
       type: formData.type,
       amperage: formData.type === 'SPD' ? undefined : formData.amperage,
       curveType: formData.type === 'SPD' ? null : formData.curveType,
       poles: formData.type === 'SPD' ? 1 : formData.poles,
-      manufacturer: formData.manufacturer || undefined,
-      model: formData.model || undefined,
+      manufacturer: formData.manufacturer || null,
+      model: formData.model || null,
       isActive: formData.isActive,
-      notes: formData.notes || undefined,
-      deviceUrl: formData.deviceUrl || undefined,
+      notes: formData.notes || null,
+      deviceUrl: formData.deviceUrl || null,
       // SPD-specific fields
       spdVoltageRating: formData.type === 'SPD' ? formData.spdVoltageRating : undefined,
       spdSurgeCurrentRating: formData.type === 'SPD' ? formData.spdSurgeCurrentRating : undefined,
       spdClass: formData.type === 'SPD' ? formData.spdClass : null,
       // NEK 400:2022 § 514.5.1 fields
-      cableCrossSection: formData.cableCrossSection || undefined,
+      cableCrossSection: formData.cableCrossSection || null,
       circuitLength: formData.circuitLength,
     };
     await onSubmit(data);
