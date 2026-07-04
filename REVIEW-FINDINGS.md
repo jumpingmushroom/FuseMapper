@@ -106,6 +106,7 @@ FuseMapper is a well-organized, self-hosted panel-mapping app: clean monorepo la
 - **Verification:** Fill a row to `maxFuses`, open Add Breaker — the row's option should be greyed out and unselectable.
 
 ### [SEV-3] Widespread un-caught `mutateAsync` calls: failures leave modals open with no feedback
+> **FIXED:** added a global React Query `MutationCache.onError` in main.tsx that records an error toast for any rejected mutation. Verified via TanStack docs that the cache callback runs before per-mutation `onError`, so the existing specific toasts (device move/delete, fuse update/delete, with retry buttons) still override the generic one. Now every failed mutation surfaces feedback instead of silently doing nothing.
 - **File:** representative: client/src/pages/Dashboard.tsx:17-22, pages/RoomsPage.tsx:258-278, components/panel/PanelTree.tsx:43-50, components/dnd/DndProvider.tsx:54-165, components/ui/UndoToast.tsx:608/616, plus most modal submit handlers
 - **Issue:** Most handlers `await x.mutateAsync(...)` with no try/catch. On server error the promise rejects unhandled: the modal stays open, the spinner stops, and nothing tells the user what happened (only device move/delete and fuse update/delete have error toasts via `lastMutation`). `NewPanelDialog.tsx:34-50` shows the correct pattern (catch → inline error).
 - **Suggested fix:** Either add a global React Query `MutationCache.onError` that records into the `lastMutation` toast store, or wrap handler bodies in try/catch like NewPanelDialog.

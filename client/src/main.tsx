@@ -1,11 +1,21 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider, MutationCache } from '@tanstack/react-query';
 import App from './App';
 import './index.css';
+import { useLastMutation } from './stores/lastMutation';
 
 const queryClient = new QueryClient({
+  // Global safety net: any mutation that rejects surfaces an error toast, so a
+  // failed submit never leaves the UI silently stuck. Mutations with their own
+  // onError run afterwards and can replace this with a more specific message.
+  mutationCache: new MutationCache({
+    onError: (error) => {
+      const message = error instanceof Error ? error.message : 'Something went wrong';
+      useLastMutation.getState().record({ kind: 'error', message });
+    },
+  }),
   defaultOptions: {
     queries: {
       staleTime: 1000 * 60, // 1 minute
