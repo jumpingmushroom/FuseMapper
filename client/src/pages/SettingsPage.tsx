@@ -10,9 +10,11 @@ export function SettingsPage() {
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const handleExport = async () => {
     setExporting(true);
+    setExportError(null);
     try {
       const data = await exportApi.export();
       const blob = new Blob([JSON.stringify(data, null, 2)], {
@@ -28,6 +30,7 @@ export function SettingsPage() {
       URL.revokeObjectURL(url);
     } catch (error) {
       console.error('Export failed:', error);
+      setExportError(error instanceof Error ? error.message : 'Export failed');
     } finally {
       setExporting(false);
     }
@@ -88,6 +91,12 @@ export function SettingsPage() {
                 <FileJson size={16} />
                 Export JSON
               </Button>
+              {exportError && (
+                <div className="flex items-start gap-2 mt-3 text-sm text-red-700">
+                  <AlertCircle className="text-red-600 flex-shrink-0" size={16} />
+                  <span>Export failed: {exportError}</span>
+                </div>
+              )}
             </div>
           </div>
 

@@ -5,27 +5,45 @@ import type { ExportData, ImportResult } from '@fusemapper/shared';
 
 const router = Router();
 
+// Full export tree — mirrors the shape reconstructed on import. Every level a
+// panel can hold (rows, all fuse fields, junction boxes with their sockets and
+// direct devices, hardwired devices, sub-panel links) is included so a
+// round-trip restores the panel, not a skeleton.
+const exportPanelIncludes = {
+  rows: {
+    orderBy: { position: 'asc' as const },
+  },
+  fuses: {
+    include: {
+      sockets: {
+        include: {
+          devices: { orderBy: { sortOrder: 'asc' as const } },
+        },
+        orderBy: { sortOrder: 'asc' as const },
+      },
+      junctionBoxes: {
+        include: {
+          sockets: {
+            include: {
+              devices: { orderBy: { sortOrder: 'asc' as const } },
+            },
+            orderBy: { sortOrder: 'asc' as const },
+          },
+          devices: { orderBy: { sortOrder: 'asc' as const } },
+        },
+        orderBy: { sortOrder: 'asc' as const },
+      },
+      hardwiredDevices: { orderBy: { sortOrder: 'asc' as const } },
+    },
+    orderBy: { sortOrder: 'asc' as const },
+  },
+};
+
 // GET /api/export - Export all data
 router.get('/export', async (_req, res, next) => {
   try {
     const panels = await prisma.panel.findMany({
-      include: {
-        fuses: {
-          include: {
-            sockets: {
-              include: {
-                devices: {
-                  include: { room: true },
-                  orderBy: { sortOrder: 'asc' },
-                },
-                room: true,
-              },
-              orderBy: { sortOrder: 'asc' },
-            },
-          },
-          orderBy: { sortOrder: 'asc' },
-        },
-      },
+      include: exportPanelIncludes,
       orderBy: { createdAt: 'desc' },
     });
 
@@ -33,14 +51,15 @@ router.get('/export', async (_req, res, next) => {
       orderBy: { name: 'asc' },
     });
 
+    // Truly unassigned devices only — not attached to a socket, fuse, or
+    // junction box (those are exported inside their parent panel).
     const unassignedDevices = await prisma.device.findMany({
-      where: { socketId: null },
-      include: { room: true },
+      where: { socketId: null, fuseId: null, junctionBoxId: null },
       orderBy: { name: 'asc' },
     });
 
     const exportData: ExportData = {
-      version: '2.0.0',
+      version: '3.0.0',
       exportedAt: new Date().toISOString(),
       panels: panels as unknown as ExportData['panels'],
       rooms: rooms as unknown as ExportData['rooms'],
@@ -49,13 +68,46 @@ router.get('/export', async (_req, res, next) => {
 
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Disposition', `attachment; filename=fusemapper-export-${new Date().toISOString().split('T')[0]}.json`);
-    res.json(exportData);
+    res.json({ data: exportData, success: true });
   } catch (error) {
     next(error);
   }
 });
 
-// Import validation schema for new structure
+// Device shape — used at every parent level (socket, junction box, fuse, unassigned)
+const deviceSchema = z.object({
+  id: z.string().optional(),
+  name: z.string(),
+  icon: z.string(),
+  category: z.string(),
+  roomId: z.string().nullable().optional(),
+  estimatedWattage: z.number().nullable().optional(),
+  isHardwired: z.boolean().optional(),
+  notes: z.string().nullable().optional(),
+  sortOrder: z.number().optional(),
+});
+
+const socketSchema = z.object({
+  id: z.string().optional(),
+  label: z.string().nullable().optional(),
+  sortOrder: z.number().optional(),
+  roomId: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+  devices: z.array(deviceSchema).optional(),
+});
+
+const junctionBoxSchema = z.object({
+  id: z.string().optional(),
+  label: z.string().nullable().optional(),
+  sortOrder: z.number().optional(),
+  roomId: z.string().nullable().optional(),
+  notes: z.string().nullable().optional(),
+  sockets: z.array(socketSchema).optional(),
+  devices: z.array(deviceSchema).optional(),
+});
+
+// Import validation schema — accepts the full 3.0.0 tree while remaining
+// backward-compatible with older exports (all extended fields are optional).
 const importSchema = z.object({
   version: z.string(),
   exportedAt: z.string(),
@@ -65,10 +117,28 @@ const importSchema = z.object({
     location: z.string().nullable().optional(),
     mainBreakerAmperage: z.number().nullable().optional(),
     mainBreakerType: z.string().nullable().optional(),
-    fuses: z.array(z.object({
+    mainBreakerPoles: z.number().optional(),
+    mainBreakerCurveType: z.string().nullable().optional(),
+    mainBreakerManufacturer: z.string().nullable().optional(),
+    mainBreakerModel: z.string().nullable().optional(),
+    mainBreakerNotes: z.string().nullable().optional(),
+    mainBreakerDeviceUrl: z.string().nullable().optional(),
+    mainBreakerColor: z.string().nullable().optional(),
+    mainBreakerIsActive: z.boolean().optional(),
+    parentFuseId: z.string().nullable().optional(),
+    feedAmperage: z.number().nullable().optional(),
+    rows: z.array(z.object({
       id: z.string().optional(),
       label: z.string().nullable().optional(),
+      position: z.number().optional(),
+      maxFuses: z.number().optional(),
+    })).optional(),
+    fuses: z.array(z.object({
+      id: z.string().optional(),
+      rowId: z.string().nullable().optional(),
+      label: z.string().nullable().optional(),
       sortOrder: z.number().optional(),
+      slotNumber: z.number().nullable().optional(),
       poles: z.number(),
       amperage: z.number().nullable().optional(),
       type: z.string(),
@@ -79,40 +149,23 @@ const importSchema = z.object({
       color: z.string().nullable().optional(),
       notes: z.string().nullable().optional(),
       deviceUrl: z.string().nullable().optional(),
-      sockets: z.array(z.object({
-        id: z.string().optional(),
-        label: z.string().nullable().optional(),
-        sortOrder: z.number().optional(),
-        roomId: z.string().nullable().optional(),
-        notes: z.string().nullable().optional(),
-        devices: z.array(z.object({
-          id: z.string().optional(),
-          name: z.string(),
-          icon: z.string(),
-          category: z.string(),
-          roomId: z.string().nullable().optional(),
-          estimatedWattage: z.number().nullable().optional(),
-          notes: z.string().nullable().optional(),
-          sortOrder: z.number(),
-        })).optional(),
-      })).optional(),
+      spdVoltageRating: z.number().nullable().optional(),
+      spdSurgeCurrentRating: z.number().nullable().optional(),
+      spdClass: z.string().nullable().optional(),
+      cableCrossSection: z.string().nullable().optional(),
+      circuitLength: z.number().nullable().optional(),
+      sockets: z.array(socketSchema).optional(),
+      junctionBoxes: z.array(junctionBoxSchema).optional(),
+      hardwiredDevices: z.array(deviceSchema).optional(),
     })).optional(),
   })),
   rooms: z.array(z.object({
     id: z.string().optional(),
     name: z.string(),
+    code: z.string().nullable().optional(),
     color: z.string(),
   })),
-  unassignedDevices: z.array(z.object({
-    id: z.string().optional(),
-    name: z.string(),
-    icon: z.string(),
-    category: z.string(),
-    roomId: z.string().nullable().optional(),
-    estimatedWattage: z.number().nullable().optional(),
-    notes: z.string().nullable().optional(),
-    sortOrder: z.number(),
-  })).optional(),
+  unassignedDevices: z.array(deviceSchema).optional(),
 });
 
 // POST /api/import - Import data
@@ -129,8 +182,14 @@ router.post('/import', async (req, res, next) => {
       errors: [],
     };
 
-    // Map old room IDs to new IDs
+    // Old id -> new id maps, global so cross-panel sub-panel links resolve.
     const roomIdMap = new Map<string, string>();
+    const fuseIdMap = new Map<string, string>();
+    // Sub-panel links are resolved in a second pass, once every fuse exists.
+    const subPanelLinks: { newPanelId: string; oldParentFuseId: string; feedAmperage: number | null }[] = [];
+
+    const mapRoomId = (roomId: string | null | undefined): string | null =>
+      roomId ? roomIdMap.get(roomId) ?? null : null;
 
     // Import rooms first
     for (const room of data.rooms) {
@@ -138,6 +197,7 @@ router.post('/import', async (req, res, next) => {
         const newRoom = await prisma.room.create({
           data: {
             name: room.name,
+            code: room.code ?? null,
             color: room.color,
           },
         });
@@ -150,7 +210,7 @@ router.post('/import', async (req, res, next) => {
       }
     }
 
-    // Import panels with fuses, sockets, and devices
+    // Import panels with rows, fuses, sockets, junction boxes and devices
     for (const panel of data.panels) {
       try {
         const newPanel = await prisma.panel.create({
@@ -159,9 +219,45 @@ router.post('/import', async (req, res, next) => {
             location: panel.location,
             mainBreakerAmperage: panel.mainBreakerAmperage,
             mainBreakerType: panel.mainBreakerType,
+            mainBreakerPoles: panel.mainBreakerPoles ?? undefined,
+            mainBreakerCurveType: panel.mainBreakerCurveType,
+            mainBreakerManufacturer: panel.mainBreakerManufacturer,
+            mainBreakerModel: panel.mainBreakerModel,
+            mainBreakerNotes: panel.mainBreakerNotes,
+            mainBreakerDeviceUrl: panel.mainBreakerDeviceUrl,
+            mainBreakerColor: panel.mainBreakerColor,
+            mainBreakerIsActive: panel.mainBreakerIsActive ?? undefined,
           },
         });
         result.panelsImported++;
+
+        if (panel.parentFuseId) {
+          subPanelLinks.push({
+            newPanelId: newPanel.id,
+            oldParentFuseId: panel.parentFuseId,
+            feedAmperage: panel.feedAmperage ?? null,
+          });
+        }
+
+        // Import rows for this panel
+        const rowIdMap = new Map<string, string>();
+        for (const row of panel.rows ?? []) {
+          try {
+            const newRow = await prisma.row.create({
+              data: {
+                panelId: newPanel.id,
+                label: row.label,
+                position: row.position ?? 0,
+                maxFuses: row.maxFuses ?? undefined,
+              },
+            });
+            if (row.id) {
+              rowIdMap.set(row.id, newRow.id);
+            }
+          } catch (error) {
+            result.errors.push(`Failed to import row "${row.label ?? row.position}": ${error}`);
+          }
+        }
 
         // Import fuses
         for (const fuse of panel.fuses ?? []) {
@@ -169,8 +265,10 @@ router.post('/import', async (req, res, next) => {
             const newFuse = await prisma.fuse.create({
               data: {
                 panelId: newPanel.id,
+                rowId: fuse.rowId ? rowIdMap.get(fuse.rowId) ?? null : null,
                 label: fuse.label,
                 sortOrder: fuse.sortOrder ?? 0,
+                slotNumber: fuse.slotNumber,
                 poles: fuse.poles,
                 amperage: fuse.amperage,
                 type: fuse.type,
@@ -181,11 +279,19 @@ router.post('/import', async (req, res, next) => {
                 color: fuse.color,
                 notes: fuse.notes,
                 deviceUrl: fuse.deviceUrl,
+                spdVoltageRating: fuse.spdVoltageRating,
+                spdSurgeCurrentRating: fuse.spdSurgeCurrentRating,
+                spdClass: fuse.spdClass,
+                cableCrossSection: fuse.cableCrossSection,
+                circuitLength: fuse.circuitLength,
               },
             });
             result.fusesImported++;
+            if (fuse.id) {
+              fuseIdMap.set(fuse.id, newFuse.id);
+            }
 
-            // Import sockets
+            // Sockets directly on the fuse
             for (const socket of fuse.sockets ?? []) {
               try {
                 const newSocket = await prisma.socket.create({
@@ -193,13 +299,12 @@ router.post('/import', async (req, res, next) => {
                     fuseId: newFuse.id,
                     label: socket.label,
                     sortOrder: socket.sortOrder ?? 0,
-                    roomId: socket.roomId ? roomIdMap.get(socket.roomId) ?? null : null,
+                    roomId: mapRoomId(socket.roomId),
                     notes: socket.notes,
                   },
                 });
                 result.socketsImported++;
 
-                // Import devices on this socket
                 for (const device of socket.devices ?? []) {
                   try {
                     await prisma.device.create({
@@ -208,10 +313,11 @@ router.post('/import', async (req, res, next) => {
                         name: device.name,
                         icon: device.icon,
                         category: device.category,
-                        roomId: device.roomId ? roomIdMap.get(device.roomId) ?? null : null,
+                        roomId: mapRoomId(device.roomId),
                         estimatedWattage: device.estimatedWattage,
+                        isHardwired: device.isHardwired ?? false,
                         notes: device.notes,
-                        sortOrder: device.sortOrder,
+                        sortOrder: device.sortOrder ?? 0,
                       },
                     });
                     result.devicesImported++;
@@ -223,12 +329,128 @@ router.post('/import', async (req, res, next) => {
                 result.errors.push(`Failed to import socket "${socket.label}": ${error}`);
               }
             }
+
+            // Junction boxes on the fuse (with their sockets and direct devices)
+            for (const jb of fuse.junctionBoxes ?? []) {
+              try {
+                const newJb = await prisma.junctionBox.create({
+                  data: {
+                    fuseId: newFuse.id,
+                    label: jb.label,
+                    sortOrder: jb.sortOrder ?? 0,
+                    roomId: mapRoomId(jb.roomId),
+                    notes: jb.notes,
+                  },
+                });
+
+                for (const socket of jb.sockets ?? []) {
+                  try {
+                    const newSocket = await prisma.socket.create({
+                      data: {
+                        junctionBoxId: newJb.id,
+                        label: socket.label,
+                        sortOrder: socket.sortOrder ?? 0,
+                        roomId: mapRoomId(socket.roomId),
+                        notes: socket.notes,
+                      },
+                    });
+                    result.socketsImported++;
+
+                    for (const device of socket.devices ?? []) {
+                      try {
+                        await prisma.device.create({
+                          data: {
+                            socketId: newSocket.id,
+                            name: device.name,
+                            icon: device.icon,
+                            category: device.category,
+                            roomId: mapRoomId(device.roomId),
+                            estimatedWattage: device.estimatedWattage,
+                            isHardwired: device.isHardwired ?? false,
+                            notes: device.notes,
+                            sortOrder: device.sortOrder ?? 0,
+                          },
+                        });
+                        result.devicesImported++;
+                      } catch (error) {
+                        result.errors.push(`Failed to import device "${device.name}": ${error}`);
+                      }
+                    }
+                  } catch (error) {
+                    result.errors.push(`Failed to import socket "${socket.label}": ${error}`);
+                  }
+                }
+
+                // Devices wired directly into the junction box
+                for (const device of jb.devices ?? []) {
+                  try {
+                    await prisma.device.create({
+                      data: {
+                        junctionBoxId: newJb.id,
+                        name: device.name,
+                        icon: device.icon,
+                        category: device.category,
+                        roomId: mapRoomId(device.roomId),
+                        estimatedWattage: device.estimatedWattage,
+                        isHardwired: device.isHardwired ?? false,
+                        notes: device.notes,
+                        sortOrder: device.sortOrder ?? 0,
+                      },
+                    });
+                    result.devicesImported++;
+                  } catch (error) {
+                    result.errors.push(`Failed to import device "${device.name}": ${error}`);
+                  }
+                }
+              } catch (error) {
+                result.errors.push(`Failed to import junction box "${jb.label}": ${error}`);
+              }
+            }
+
+            // Hardwired devices on the fuse
+            for (const device of fuse.hardwiredDevices ?? []) {
+              try {
+                await prisma.device.create({
+                  data: {
+                    fuseId: newFuse.id,
+                    name: device.name,
+                    icon: device.icon,
+                    category: device.category,
+                    roomId: mapRoomId(device.roomId),
+                    estimatedWattage: device.estimatedWattage,
+                    isHardwired: device.isHardwired ?? true,
+                    notes: device.notes,
+                    sortOrder: device.sortOrder ?? 0,
+                  },
+                });
+                result.devicesImported++;
+              } catch (error) {
+                result.errors.push(`Failed to import device "${device.name}": ${error}`);
+              }
+            }
           } catch (error) {
             result.errors.push(`Failed to import fuse "${fuse.label}": ${error}`);
           }
         }
       } catch (error) {
         result.errors.push(`Failed to import panel "${panel.name}": ${error}`);
+      }
+    }
+
+    // Second pass: wire sub-panels to their parent fuse now that all fuses exist.
+    for (const link of subPanelLinks) {
+      const newParentFuseId = fuseIdMap.get(link.oldParentFuseId);
+      if (!newParentFuseId) {
+        result.errors.push(`Failed to link sub-panel: parent fuse ${link.oldParentFuseId} not found`);
+        continue;
+      }
+      try {
+        await prisma.panel.update({
+          where: { id: link.newPanelId },
+          data: { parentFuseId: newParentFuseId, feedAmperage: link.feedAmperage },
+        });
+      } catch (error) {
+        result.errors.push(`Failed to link sub-panel: ${error}`);
       }
     }
 
@@ -241,10 +463,11 @@ router.post('/import', async (req, res, next) => {
             name: device.name,
             icon: device.icon,
             category: device.category,
-            roomId: device.roomId ? roomIdMap.get(device.roomId) ?? null : null,
+            roomId: mapRoomId(device.roomId),
             estimatedWattage: device.estimatedWattage,
+            isHardwired: device.isHardwired ?? false,
             notes: device.notes,
-            sortOrder: device.sortOrder,
+            sortOrder: device.sortOrder ?? 0,
           },
         });
         result.devicesImported++;
