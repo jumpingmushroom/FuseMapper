@@ -1,6 +1,6 @@
 import type { BreadcrumbSegment } from '@/components/ui/Breadcrumb';
 import type { PanelWithRows } from '@fusemapper/shared';
-import { calculateLoad } from '@fusemapper/shared';
+import { calculateLoad, statusOf } from '@fusemapper/shared';
 import type { LoadStatus } from '@/components/ui/LoadBar';
 import type { PanelHierarchyItem } from '@/api/panels';
 
@@ -75,8 +75,8 @@ export function computePanelLoad(panel: PanelWithRows): PanelLoadSummary {
         hardwiredDevices: fuse.hardwiredDevices,
       });
       totalWattage += result.totalWattage;
-      if (result.loadPercentage > 100) overloadedCount++;
-      else if (result.loadPercentage >= 70) warningCount++;
+      if (result.status === 'danger') overloadedCount++;
+      else if (result.status === 'warning') warningCount++;
     }
   }
 
@@ -91,8 +91,8 @@ export function computePanelLoad(panel: PanelWithRows): PanelLoadSummary {
       hardwiredDevices: fuse.hardwiredDevices,
     });
     totalWattage += result.totalWattage;
-    if (result.loadPercentage > 100) overloadedCount++;
-    else if (result.loadPercentage >= 70) warningCount++;
+    if (result.status === 'danger') overloadedCount++;
+    else if (result.status === 'warning') warningCount++;
   }
 
   const totalKw = totalWattage / 1000;
@@ -100,12 +100,8 @@ export function computePanelLoad(panel: PanelWithRows): PanelLoadSummary {
   const maxKw = (maxAmp * 230) / 1000;
   const loadPercent = maxKw > 0 ? (totalKw / maxKw) * 100 : undefined;
 
-  let loadStatus: LoadStatus | undefined;
-  if (loadPercent != null) {
-    if (loadPercent < 70) loadStatus = 'safe';
-    else if (loadPercent < 90) loadStatus = 'warning';
-    else loadStatus = 'danger';
-  }
+  const loadStatus: LoadStatus | undefined =
+    loadPercent != null ? statusOf(loadPercent) : undefined;
 
   return { totalKw, maxKw, loadPercent, loadStatus, overloadedCount, warningCount };
 }

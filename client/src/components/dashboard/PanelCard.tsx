@@ -20,9 +20,7 @@ function fuseLoadStatus(fuse: FuseWithSockets): LoadStatus {
     junctionBoxes: fuse.junctionBoxes,
     hardwiredDevices: fuse.hardwiredDevices,
   });
-  if (load.loadPercentage >= 90) return 'danger';
-  if (load.loadPercentage >= 70) return 'warning';
-  return 'safe';
+  return load.status;
 }
 
 export function PanelCard({ panel, onDelete }: PanelCardProps) {
@@ -64,7 +62,7 @@ export function PanelCard({ panel, onDelete }: PanelCardProps) {
       junctionBoxes: f.junctionBoxes,
       hardwiredDevices: f.hardwiredDevices,
     });
-    return load.loadPercentage > 100;
+    return load.status === 'danger';
   }).length;
 
   const isSubPanel = !!panel.parentFuseId;

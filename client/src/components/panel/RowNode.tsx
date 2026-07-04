@@ -65,7 +65,7 @@ function countOverloaded(row: RowWithFuses): number {
       junctionBoxes: fuse.junctionBoxes,
       hardwiredDevices: fuse.hardwiredDevices,
     });
-    return load.loadPercentage > 100;
+    return load.status === 'danger';
   }).length;
 }
 

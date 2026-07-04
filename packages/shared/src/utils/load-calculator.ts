@@ -3,6 +3,21 @@ import type { Device, LoadCalculation, SocketWithDevices, JunctionBoxWithSockets
 // Norwegian standard voltage
 export const VOLTAGE = 230;
 
+/**
+ * Single source of truth for load-status thresholds so every view agrees:
+ * safe < 70%, warning 70–90%, danger ≥ 90%.
+ */
+export function statusOf(loadPercentage: number): LoadCalculation['status'] {
+  if (loadPercentage < 70) return 'safe';
+  if (loadPercentage < 90) return 'warning';
+  return 'danger';
+}
+
+/** A fuse counts as overloaded (danger) at or above 90% of rated capacity. */
+export function isOverloaded(loadPercentage: number): boolean {
+  return statusOf(loadPercentage) === 'danger';
+}
+
 export interface LoadCalculatorOptions {
   fuseId: string;
   amperage: number | null;
@@ -47,14 +62,7 @@ export function calculateLoad(options: LoadCalculatorOptions): LoadCalculation {
   const maxWattage = amperage ? amperage * VOLTAGE : 0;
   const loadPercentage = maxWattage > 0 ? (totalWattage / maxWattage) * 100 : 0;
 
-  let status: LoadCalculation['status'];
-  if (loadPercentage < 70) {
-    status = 'safe';
-  } else if (loadPercentage < 90) {
-    status = 'warning';
-  } else {
-    status = 'danger';
-  }
+  const status = statusOf(loadPercentage);
 
   return {
     fuseId,
@@ -82,14 +90,7 @@ export function calculateLoadFromDevices(options: LegacyLoadCalculatorOptions): 
   const maxWattage = amperage ? amperage * VOLTAGE : 0;
   const loadPercentage = maxWattage > 0 ? (totalWattage / maxWattage) * 100 : 0;
 
-  let status: LoadCalculation['status'];
-  if (loadPercentage < 70) {
-    status = 'safe';
-  } else if (loadPercentage < 90) {
-    status = 'warning';
-  } else {
-    status = 'danger';
-  }
+  const status = statusOf(loadPercentage);
 
   return {
     fuseId,

@@ -13,14 +13,14 @@ type View =
 function countOverloadedFuses(row: RowWithFuses): number {
   return row.fuses.filter((fuse) => {
     if (!fuse.amperage) return false;
-    const { loadPercentage } = calculateLoad({
+    const { status } = calculateLoad({
       fuseId: fuse.id,
       amperage: fuse.amperage,
       sockets: fuse.sockets,
       junctionBoxes: fuse.junctionBoxes,
       hardwiredDevices: fuse.hardwiredDevices,
     });
-    return loadPercentage > 90;
+    return status === 'danger';
   }).length;
 }
 
@@ -98,7 +98,7 @@ function PanelDrilldown({ view, setView }: { view: View; setView: (v: View) => v
             : null;
           const status = load?.status ?? 'safe';
           const pct = load?.loadPercentage ?? 0;
-          const isWarn = pct >= 70;
+          const isWarn = status !== 'safe';
           return (
             <div key={fuse.id} className="flex items-center gap-3 px-4 py-3">
               <div className="flex-1 min-w-0">
@@ -109,8 +109,8 @@ function PanelDrilldown({ view, setView }: { view: View; setView: (v: View) => v
                   {isWarn && (
                     <AlertTriangle
                       size={13}
-                      className={pct > 100 ? 'text-status-danger' : 'text-status-warning'}
-                      aria-label={pct > 100 ? 'Overloaded' : 'Warning'}
+                      className={status === 'danger' ? 'text-status-danger' : 'text-status-warning'}
+                      aria-label={status === 'danger' ? 'Overloaded' : 'Warning'}
                     />
                   )}
                 </div>
