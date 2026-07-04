@@ -300,30 +300,6 @@ const fuseIncludes = {
   },
 };
 
-// Helper function to validate row capacity
-async function validateRowCapacity(rowId: string, expectedPanelId?: string) {
-  const row = await prisma.row.findUnique({
-    where: { id: rowId },
-    include: { _count: { select: { fuses: true } } },
-  });
-
-  if (!row) {
-    throw new ApiError(404, 'Row not found');
-  }
-
-  // The row must belong to the same panel as the fuse.
-  if (expectedPanelId && row.panelId !== expectedPanelId) {
-    throw new ApiError(400, 'Row belongs to a different panel');
-  }
-
-  if (row._count.fuses >= row.maxFuses) {
-    throw new ApiError(
-      400,
-      `Row is full (${row.maxFuses}/${row.maxFuses} fuses). Either increase the row limit or choose a different row.`
-    );
-  }
-}
-
 router.post('/:panelId/fuses', async (req, res, next) => {
   try {
     const data = createFuseSchema.parse({
@@ -331,23 +307,41 @@ router.post('/:panelId/fuses', async (req, res, next) => {
       panelId: req.params.panelId,
     });
 
-    // Validate row capacity and panel ownership if rowId is provided
-    if (data.rowId) {
-      await validateRowCapacity(data.rowId, data.panelId);
-    }
+    // Run the check-then-act (capacity/panel validation, sortOrder derivation,
+    // create) inside one transaction so a concurrent create can't slip past the
+    // capacity limit or duplicate the derived sortOrder.
+    const fuse = await prisma.$transaction(async (tx) => {
+      if (data.rowId) {
+        const row = await tx.row.findUnique({
+          where: { id: data.rowId },
+          include: { _count: { select: { fuses: true } } },
+        });
+        if (!row) {
+          throw new ApiError(404, 'Row not found');
+        }
+        if (row.panelId !== data.panelId) {
+          throw new ApiError(400, 'Row belongs to a different panel');
+        }
+        if (row._count.fuses >= row.maxFuses) {
+          throw new ApiError(
+            400,
+            `Row is full (${row.maxFuses}/${row.maxFuses} fuses). Either increase the row limit or choose a different row.`
+          );
+        }
+      }
 
-    // Auto-increment sortOrder if not provided
-    if (data.sortOrder === undefined) {
-      const maxOrder = await prisma.fuse.aggregate({
-        where: { panelId: data.panelId },
-        _max: { sortOrder: true },
+      if (data.sortOrder === undefined) {
+        const maxOrder = await tx.fuse.aggregate({
+          where: { panelId: data.panelId },
+          _max: { sortOrder: true },
+        });
+        data.sortOrder = (maxOrder._max.sortOrder ?? -1) + 1;
+      }
+
+      return tx.fuse.create({
+        data,
+        include: fuseIncludes,
       });
-      data.sortOrder = (maxOrder._max.sortOrder ?? -1) + 1;
-    }
-
-    const fuse = await prisma.fuse.create({
-      data,
-      include: fuseIncludes,
     });
     res.status(201).json({ data: fuse, success: true });
   } catch (error) {
