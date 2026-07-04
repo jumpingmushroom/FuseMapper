@@ -55,6 +55,7 @@ FuseMapper is a well-organized, self-hosted panel-mapping app: clean monorepo la
 - **Verification:** Create two rows, PATCH row B's position to row A's value — expect a 4xx with a clear message, not 500. DELETE `/api/panels/nonexistent` — expect 404.
 
 ### [SEV-3] "Undo" after deleting a fuse recreates the fuse but not its cascade-deleted children
+> **FIXED (honest-copy option):** when the deleted fuse had sockets/junction boxes/hardwired devices, the toast now says "undo restores the breaker only (attached devices are not restored)" instead of implying a full restore. Also fixed `findFuseInPanel` to search `panel.fuses` (unassigned fuses), so fuses not in a row now get an undo offer too. (Chose the honest-copy fix the finding offers over full subtree snapshot/recreate, which would be a much larger change.)
 - **File:** client/src/hooks/useFuses.ts:100-135 (undo recreate); server/prisma/schema.prisma:104,123,148 (sockets/junction boxes/devices cascade on fuse delete)
 - **Issue:** Deleting a fuse cascades to its sockets, junction boxes and hardwired devices. The undo toast then recreates only the fuse record, silently losing all attached loads while telling the user the deletion was undone. Also, `findFuseInPanel` (line 15) only searches `panel.rows`, so fuses not assigned to a row never get an undo offer at all.
 - **Evidence:** The undo callback calls `fusesApi.create()` with fuse scalars only; nothing recreates children.

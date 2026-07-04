@@ -18,6 +18,10 @@ function findFuseInPanel(panel: PanelWithRows | undefined, fuseId: string): Fuse
       if (fuse.id === fuseId) return fuse as FuseWithSockets;
     }
   }
+  // Also search fuses not assigned to a row, so they still get an undo offer.
+  for (const fuse of panel.fuses ?? []) {
+    if (fuse.id === fuseId) return fuse as FuseWithSockets;
+  }
   return null;
 }
 
@@ -98,9 +102,17 @@ export function useDeleteFuse(panelId: string) {
 
       const prev = context?.prev;
       if (prev) {
+        // Deleting a fuse cascades to its sockets, junction boxes and hardwired
+        // devices; undo only recreates the breaker itself, so be honest about it.
+        const hadChildren =
+          (prev.sockets?.length ?? 0) > 0 ||
+          (prev.junctionBoxes?.length ?? 0) > 0 ||
+          (prev.hardwiredDevices?.length ?? 0) > 0;
         useLastMutation.getState().record({
           kind: 'success',
-          message: `Deleted circuit ${prev.label ?? prev.slotNumber ?? ''}`,
+          message: hadChildren
+            ? `Deleted circuit ${prev.label ?? prev.slotNumber ?? ''} — undo restores the breaker only (attached devices are not restored)`
+            : `Deleted circuit ${prev.label ?? prev.slotNumber ?? ''}`,
           undo: () =>
             fusesApi.create(panelId, {
               rowId: prev.rowId ?? undefined,
