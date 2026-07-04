@@ -31,6 +31,8 @@ export function CommandPalette({ currentPanel }: CommandPaletteProps) {
   const [mode, setMode] = useState<Mode>('insert');
   const [jumpQuery, setJumpQuery] = useState('');
   const overlayRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previouslyFocused = useRef<HTMLElement | null>(null);
 
   const navigate = useNavigate();
   const expand = useExpandedRow(s => s.expand);
@@ -46,16 +48,38 @@ export function CommandPalette({ currentPanel }: CommandPaletteProps) {
     }
   }, [open]);
 
-  // Close on Escape
+  // Close on Escape and keep Tab focus trapped inside the dialog (Tab moves
+  // focus normally; switch modes with the Insert / Jump buttons).
   useEffect(() => {
     if (!open) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); close(); }
-      if (e.key === 'Tab') { e.preventDefault(); setMode(m => m === 'insert' ? 'jump' : 'insert'); }
+      if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusables = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+          )
+        ).filter(el => !el.hasAttribute('disabled'));
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement;
+        if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+      }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [open, close]);
+
+  // Save/restore focus around the palette lifecycle.
+  useEffect(() => {
+    if (open) {
+      previouslyFocused.current = document.activeElement as HTMLElement | null;
+    } else {
+      previouslyFocused.current?.focus?.();
+    }
+  }, [open]);
 
   const handleInsertComplete = useCallback(async (result: InsertFlowResult) => {
     await createDevice.mutateAsync({
@@ -112,6 +136,7 @@ export function CommandPalette({ currentPanel }: CommandPaletteProps) {
       onClick={e => { if (e.target === overlayRef.current) close(); }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label="Command palette"
@@ -136,7 +161,7 @@ export function CommandPalette({ currentPanel }: CommandPaletteProps) {
               Jump
             </button>
           </div>
-          <span className="text-xs text-ink-muted ml-auto">Tab to switch</span>
+          <span className="text-xs text-ink-muted ml-auto">Insert / Jump</span>
           <button type="button" aria-label="Close dialog" className="btn-ghost btn-sm" onClick={close}>
             <X size={14} />
           </button>

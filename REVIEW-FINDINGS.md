@@ -92,6 +92,7 @@ FuseMapper is a well-organized, self-hosted panel-mapping app: clean monorepo la
 - **Verification:** Give a fuse a note, save, reopen, clear the note, save, reopen — the note must be gone.
 
 ### [SEV-3] Command palette hijacks Tab and has no focus trap — keyboard users cannot navigate inside it
+> **FIXED:** removed the Tab-swallowing mode toggle so Tab moves focus normally; added a focus trap (Tab/Shift+Tab wrap within the dialog) and focus save/restore around open/close. Mode switching stays on the Insert/Jump buttons (hint updated). The shared Modal focus trap remains the lower-priority item the finding flagged and was not changed.
 - **File:** client/src/components/ui/CommandPalette.tsx:54 (`if (e.key === 'Tab') { e.preventDefault(); ... }`)
 - **Issue:** While the palette is open, every Tab keypress is swallowed to toggle Insert/Jump mode, so focus can never move between the search input, result buttons, and close button by keyboard. Combined with no focus trap or focus restore, this contradicts the project's stated accessibility conventions. The shared `Modal` component also lacks a focus trap/restore (lower priority since Tab at least works there).
 - **Suggested fix:** Use a different shortcut for mode switching (e.g. Ctrl+Tab or arrow keys on the tab buttons) and leave Tab for focus; add a focus trap to the palette and to `Modal`.
