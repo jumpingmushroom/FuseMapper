@@ -31,6 +31,7 @@ FuseMapper is a well-organized, self-hosted panel-mapping app: clean monorepo la
 - **Verification:** Round-trip test: seed a panel from the Norwegian template, add a junction box, hardwired device and sub-panel; export, wipe DB, import; diff the two `GET /api/panels` payloads (ignoring ids/timestamps).
 
 ### [SEV-2] Creating a fuse silently drops the NEK 400 cable fields (schema drift between duplicated route schemas)
+> **FIXED:** added `cableCrossSection`/`circuitLength` to the `createFuseSchema` in panels.ts (the only drift from the fuses.ts copy) so `POST /api/panels/:id/fuses` persists them. Verified live: creating a fuse with `cableCrossSection:"3x2.5mm²"` returns it. (Kept the minimal field add rather than the larger shared-module dedup refactor.)
 - **File:** server/src/routes/panels.ts:256-276 (createFuseSchema); server/src/routes/fuses.ts:13-36 (the newer copy)
 - **Issue:** `createFuseSchema` exists twice. The copy in fuses.ts includes `cableCrossSection` and `circuitLength`; the copy in panels.ts — used by `POST /api/panels/:panelId/fuses`, which is what FuseModal's "Add Breaker" and the delete-undo recreate path call — does not. Zod strips unknown keys, so a user who fills in the cable specs when creating a breaker loses them silently. Editing afterwards works, which makes the loss look random.
 - **Evidence:** client/src/components/panel/FuseModal.tsx sends `cableCrossSection`/`circuitLength` on both create and edit; only the edit (PATCH `/api/fuses/:id`) schema accepts them.
