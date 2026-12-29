@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
+import { ApiError } from '../middleware/error-handler.js';
 import type { ExportData, ImportResult } from '@fusemapper/shared';
 
 const router = Router();
@@ -171,7 +172,15 @@ const importSchema = z.object({
 // POST /api/import - Import data
 router.post('/import', async (req, res, next) => {
   try {
-    const data = importSchema.parse(req.body);
+    const parsed = importSchema.safeParse(req.body);
+    if (!parsed.success) {
+      // A problem at the top level means it's some other file, not a bad value.
+      if (parsed.error.issues.some(issue => issue.path.length <= 1)) {
+        throw new ApiError(400, "This isn't a FuseMapper export file.");
+      }
+      throw parsed.error;
+    }
+    const data = parsed.data;
     const result: ImportResult = {
       success: true,
       panelsImported: 0,

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
 import { ApiError } from '../middleware/error-handler.js';
+import { usedSlots } from '@fusemapper/shared';
 
 const router = Router();
 
@@ -56,10 +57,28 @@ router.patch('/:id', async (req, res, next) => {
   try {
     const data = updateRowSchema.parse(req.body);
 
-    const row = await prisma.row.update({
-      where: { id: req.params.id },
-      data,
-      include: rowIncludes,
+    const row = await prisma.$transaction(async (tx) => {
+      const existing = await tx.row.findUnique({
+        where: { id: req.params.id },
+        include: { fuses: { select: { poles: true } } },
+      });
+      if (!existing) {
+        throw new ApiError(404, 'Row not found');
+      }
+      // Only when lowering, so rows that are already over-full stay editable.
+      const used = usedSlots(existing.fuses);
+      if (data.maxFuses !== undefined && data.maxFuses < existing.maxFuses && data.maxFuses < used) {
+        throw new ApiError(
+          400,
+          `This row can't be reduced to ${data.maxFuses} slots: its breakers use ${used}. Move or remove breakers first.`
+        );
+      }
+
+      return tx.row.update({
+        where: { id: req.params.id },
+        data,
+        include: rowIncludes,
+      });
     });
 
     res.json({ data: row, success: true });
@@ -99,7 +118,7 @@ router.delete('/:id', async (req, res, next) => {
     }
 
     if (row._count.fuses > 0) {
-      throw new ApiError(400, 'Cannot delete row with fuses. Remove or reassign fuses first.');
+      throw new ApiError(400, 'This row still has breakers. Remove them or move them to another row first.');
     }
 
     await prisma.row.delete({

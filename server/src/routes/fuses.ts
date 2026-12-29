@@ -1,8 +1,9 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../db.js';
 import { ApiError } from '../middleware/error-handler.js';
-import { generateJunctionBoxLabel, generateSocketLabel } from '@fusemapper/shared';
+import { findSlotConflict, generateJunctionBoxLabel, generateSocketLabel, usedSlots } from '@fusemapper/shared';
 
 const router = Router();
 
@@ -35,37 +36,56 @@ const createFuseSchema = z.object({
   circuitLength: z.number().int().min(0).max(9999).optional(),
 });
 
-const updateFuseSchema = createFuseSchema.partial().omit({ panelId: true });
+// null clears a value the breaker already has
+const updateFuseSchema = createFuseSchema.partial().omit({ panelId: true }).extend({
+  rowId: createFuseSchema.shape.rowId.nullable(),
+  slotNumber: createFuseSchema.shape.slotNumber.nullable(),
+  spdVoltageRating: createFuseSchema.shape.spdVoltageRating.nullable(),
+  spdSurgeCurrentRating: createFuseSchema.shape.spdSurgeCurrentRating.nullable(),
+  circuitLength: createFuseSchema.shape.circuitLength.nullable(),
+});
 
-// Helper function to validate row capacity
-async function validateRowCapacity(rowId: string, excludeFuseId?: string, expectedPanelId?: string) {
-  const row = await prisma.row.findUnique({
+type Tx = Prisma.TransactionClient;
+
+// Rejects a breaker that doesn't fit in the row. `fuseId` is the breaker being
+// updated, so its current poles aren't counted twice.
+export async function assertRowHasSpace(tx: Tx, panelId: string, rowId: string, poles: number, fuseId?: string) {
+  const row = await tx.row.findUnique({
     where: { id: rowId },
-    include: { _count: { select: { fuses: true } } },
+    include: { fuses: { select: { id: true, poles: true } } },
   });
 
   if (!row) {
     throw new ApiError(404, 'Row not found');
   }
-
-  // The row must belong to the same panel as the fuse.
-  if (expectedPanelId && row.panelId !== expectedPanelId) {
+  if (row.panelId !== panelId) {
     throw new ApiError(400, 'Row belongs to a different panel');
   }
-
-  // Count fuses in row (excluding the fuse being updated if applicable)
-  const fuseCount = excludeFuseId
-    ? await prisma.fuse.count({
-        where: { rowId, id: { not: excludeFuseId } },
-      })
-    : row._count.fuses;
-
-  if (fuseCount >= row.maxFuses) {
+  if (usedSlots(row.fuses.filter(f => f.id !== fuseId)) + poles > row.maxFuses) {
     throw new ApiError(
       400,
-      `Row is full (${row.maxFuses}/${row.maxFuses} fuses). Either increase the row limit or choose a different row.`
+      `Not enough space in this row: ${usedSlots(row.fuses)} of ${row.maxFuses} slots are used. Increase the row's slots or choose another row.`
     );
   }
+}
+
+// Rejects a breaker that would overlap another one in the panel. `ignoreIds`
+// lists breakers it may overlap (itself, or legacy overlaps on restore).
+export async function assertSlotFree(tx: Tx, panelId: string, slotNumber: number, poles: number, ignoreIds: string[] = []) {
+  const others = await tx.fuse.findMany({
+    where: { panelId, id: { notIn: ignoreIds } },
+    select: { id: true, label: true, slotNumber: true, poles: true },
+  });
+  const conflict = findSlotConflict(others, slotNumber, poles);
+  if (!conflict) return;
+
+  const first = conflict.slotNumber!;
+  const owner = conflict.label?.trim() ? `"${conflict.label.trim()}"` : 'an unnamed breaker';
+  const range = conflict.poles > 1 ? ` (slots ${first}–${first + conflict.poles - 1})` : '';
+  throw new ApiError(
+    409,
+    `Slot ${Math.max(slotNumber, first)} is already used by ${owner}${range}. Choose another slot.`
+  );
 }
 
 // Standard includes for fuse queries
@@ -95,7 +115,7 @@ router.get('/:id', async (req, res, next) => {
     });
 
     if (!fuse) {
-      throw new ApiError(404, 'Fuse not found');
+      throw new ApiError(404, 'Breaker not found');
     }
 
     res.json({ data: fuse, success: true });
@@ -109,23 +129,33 @@ router.patch('/:id', async (req, res, next) => {
   try {
     const data = updateFuseSchema.parse(req.body);
 
-    // If moving to a new row, validate capacity and that the row is in this
-    // fuse's own panel.
-    if (data.rowId) {
-      const existing = await prisma.fuse.findUnique({
+    const fuse = await prisma.$transaction(async (tx) => {
+      const existing = await tx.fuse.findUnique({
         where: { id: req.params.id },
-        select: { panelId: true },
+        select: { panelId: true, rowId: true, slotNumber: true, poles: true },
       });
       if (!existing) {
-        throw new ApiError(404, 'Fuse not found');
+        throw new ApiError(404, 'Breaker not found');
       }
-      await validateRowCapacity(data.rowId, req.params.id, existing.panelId);
-    }
+      const { rowId, slotNumber, poles } = {
+        rowId: data.rowId === undefined ? existing.rowId : data.rowId,
+        slotNumber: data.slotNumber === undefined ? existing.slotNumber : data.slotNumber,
+        poles: data.poles ?? existing.poles,
+      };
 
-    const fuse = await prisma.fuse.update({
-      where: { id: req.params.id },
-      data,
-      include: fuseIncludes,
+      // Only check what changes, so legacy overlaps and over-full rows stay editable.
+      if (rowId && (rowId !== existing.rowId || poles > existing.poles)) {
+        await assertRowHasSpace(tx, existing.panelId, rowId, poles, req.params.id);
+      }
+      if (slotNumber && (slotNumber !== existing.slotNumber || poles !== existing.poles)) {
+        await assertSlotFree(tx, existing.panelId, slotNumber, poles, [req.params.id]);
+      }
+
+      return tx.fuse.update({
+        where: { id: req.params.id },
+        data,
+        include: fuseIncludes,
+      });
     });
     res.json({ data: fuse, success: true });
   } catch (error) {
@@ -149,13 +179,172 @@ router.patch('/:id/reorder', async (req, res, next) => {
   }
 });
 
-// DELETE /api/fuses/:id - Delete fuse
+// Everything deleted along with a fuse, so it can be restored
+const snapshotIncludes = {
+  sockets: { include: { devices: true } },
+  junctionBoxes: { include: { sockets: { include: { devices: true } }, devices: true } },
+  hardwiredDevices: true,
+  subPanel: { select: { id: true } },
+};
+
+// DELETE /api/fuses/:id - Delete fuse, returning a snapshot for /restore
 router.delete('/:id', async (req, res, next) => {
   try {
-    await prisma.fuse.delete({
-      where: { id: req.params.id },
+    const snapshot = await prisma.$transaction(async (tx) => {
+      const fuse = await tx.fuse.findUnique({
+        where: { id: req.params.id },
+        include: snapshotIncludes,
+      });
+      if (!fuse) {
+        throw new ApiError(404, 'Breaker not found');
+      }
+      const { subPanel, ...rest } = fuse;
+
+      // Legacy breakers may already overlap this one; that must not block undo.
+      const others = await tx.fuse.findMany({
+        where: { panelId: fuse.panelId, id: { not: fuse.id } },
+        select: { id: true, slotNumber: true, poles: true },
+      });
+      const overlappingFuseIds = fuse.slotNumber === null
+        ? []
+        : others.filter(f => findSlotConflict([f], fuse.slotNumber!, fuse.poles)).map(f => f.id);
+
+      await tx.fuse.delete({ where: { id: fuse.id } });
+      return { ...rest, subPanelId: subPanel?.id ?? null, overlappingFuseIds };
     });
-    res.json({ success: true });
+    res.json({ data: snapshot, success: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// Deliberately without the create limits: imported or older data may exceed
+// them, and a breaker that could be deleted must also be restorable.
+const nullableString = z.string().nullable().default(null);
+const nullableInt = z.number().int().nullable().default(null);
+
+const restoreBase = {
+  id: z.string().min(1),
+  sortOrder: z.number().int().default(0),
+  notes: nullableString,
+  createdAt: z.coerce.date().optional(),
+};
+const restoreDeviceSchema = z.object({
+  ...restoreBase,
+  name: z.string(),
+  icon: z.string(),
+  category: z.string(),
+  roomId: nullableString,
+  estimatedWattage: nullableInt,
+  isHardwired: z.boolean(),
+});
+const restoreSocketSchema = z.object({
+  ...restoreBase,
+  label: nullableString,
+  roomId: nullableString,
+  devices: z.array(restoreDeviceSchema).default([]),
+});
+const restoreFuseSchema = z.object({
+  ...restoreBase,
+  panelId: z.string(),
+  rowId: nullableString,
+  label: nullableString,
+  slotNumber: nullableInt,
+  poles: z.number().int().min(1),
+  amperage: nullableInt,
+  type: z.string(),
+  curveType: nullableString,
+  manufacturer: nullableString,
+  model: nullableString,
+  isActive: z.boolean(),
+  color: nullableString,
+  deviceUrl: nullableString,
+  spdVoltageRating: nullableInt,
+  spdSurgeCurrentRating: nullableInt,
+  spdClass: nullableString,
+  cableCrossSection: nullableString,
+  circuitLength: nullableInt,
+  sockets: z.array(restoreSocketSchema).default([]),
+  junctionBoxes: z.array(restoreSocketSchema.extend({
+    sockets: z.array(restoreSocketSchema).default([]),
+  })).default([]),
+  hardwiredDevices: z.array(restoreDeviceSchema).default([]),
+  subPanelId: nullableString,
+  overlappingFuseIds: z.array(z.string()).default([]),
+});
+
+// POST /api/fuses/restore - Undo a delete, from the snapshot DELETE returned
+router.post('/restore', async (req, res, next) => {
+  try {
+    const { sockets, junctionBoxes, hardwiredDevices, subPanelId, overlappingFuseIds, ...fuseData } =
+      restoreFuseSchema.parse(req.body);
+    const fuseId = fuseData.id;
+
+    const fuse = await prisma.$transaction(async (tx) => {
+      if (!await tx.panel.findUnique({ where: { id: fuseData.panelId } })) {
+        throw new ApiError(404, 'The panel this breaker belonged to no longer exists.');
+      }
+      if (await tx.fuse.findUnique({ where: { id: fuseId } })) {
+        throw new ApiError(409, 'This breaker has already been restored.');
+      }
+      if (fuseData.slotNumber !== null) {
+        await assertSlotFree(tx, fuseData.panelId, fuseData.slotNumber, fuseData.poles, overlappingFuseIds);
+      }
+
+      // The row or rooms may have been deleted since.
+      const row = fuseData.rowId
+        ? await tx.row.findFirst({ where: { id: fuseData.rowId, panelId: fuseData.panelId } })
+        : null;
+      const roomIds = new Set((await tx.room.findMany({ select: { id: true } })).map(r => r.id));
+      const liveRoomId = (id: string | null) => (id && roomIds.has(id) ? id : null);
+
+      await tx.fuse.create({ data: { ...fuseData, rowId: row?.id ?? null } });
+
+      type Parent = { socketId?: string; junctionBoxId?: string; fuseId?: string };
+      // By id, because a device with two parents is listed under both.
+      const devices = new Map<string, z.infer<typeof restoreDeviceSchema> & Parent>();
+      const addDevices = (list: z.infer<typeof restoreDeviceSchema>[], parent: Parent) => {
+        for (const device of list) devices.set(device.id, { ...devices.get(device.id), ...device, ...parent });
+      };
+      const createSockets = async (list: z.infer<typeof restoreSocketSchema>[], parent: Parent) => {
+        for (const { devices: socketDevices, ...socket } of list) {
+          await tx.socket.create({ data: { ...socket, ...parent, roomId: liveRoomId(socket.roomId) } });
+          addDevices(socketDevices, { socketId: socket.id });
+        }
+      };
+
+      await createSockets(sockets, { fuseId });
+      for (const { sockets: boxSockets, devices: boxDevices, ...box } of junctionBoxes) {
+        await tx.junctionBox.create({ data: { ...box, fuseId, roomId: liveRoomId(box.roomId) } });
+        await createSockets(boxSockets, { junctionBoxId: box.id });
+        addDevices(boxDevices, { junctionBoxId: box.id });
+      }
+      addDevices(hardwiredDevices, { fuseId });
+
+      for (const device of devices.values()) {
+        const existing = await tx.device.findUnique({ where: { id: device.id } });
+        if (!existing) {
+          await tx.device.create({ data: { ...device, roomId: liveRoomId(device.roomId) } });
+        } else if (!existing.socketId && !existing.junctionBoxId && !existing.fuseId) {
+          // Socket devices survive the delete without a parent. One that has
+          // been placed somewhere else since stays there.
+          await tx.device.update({
+            where: { id: device.id },
+            data: { socketId: device.socketId, junctionBoxId: device.junctionBoxId, fuseId: device.fuseId },
+          });
+        }
+      }
+
+      if (subPanelId) {
+        await tx.panel.updateMany({
+          where: { id: subPanelId, parentFuseId: null, NOT: { id: fuseData.panelId } },
+          data: { parentFuseId: fuseId },
+        });
+      }
+
+      return tx.fuse.findUnique({ where: { id: fuseId }, include: { ...snapshotIncludes, subPanel: true } });
+    });
+    res.status(201).json({ data: fuse, success: true });
   } catch (error) {
     next(error);
   }
@@ -183,7 +372,7 @@ router.post('/:fuseId/sockets', async (req, res, next) => {
     });
 
     if (!fuse) {
-      throw new ApiError(404, 'Fuse not found');
+      throw new ApiError(404, 'Breaker not found');
     }
 
     // Auto-increment sortOrder if not provided
@@ -253,7 +442,7 @@ router.post('/:fuseId/junction-boxes', async (req, res, next) => {
     });
 
     if (!fuse) {
-      throw new ApiError(404, 'Fuse not found');
+      throw new ApiError(404, 'Breaker not found');
     }
 
     // Auto-increment sortOrder if not provided
@@ -330,19 +519,19 @@ router.post('/:fuseId/subpanel', async (req, res, next) => {
     });
 
     if (!fuse) {
-      throw new ApiError(404, 'Fuse not found');
+      throw new ApiError(404, 'Breaker not found');
     }
 
     // Check if fuse already has a sub-panel
     if (fuse.subPanel) {
-      throw new ApiError(400, 'This fuse already has a sub-panel connected');
+      throw new ApiError(400, 'This breaker already has a sub-panel connected');
     }
 
     // Validate feed amperage doesn't exceed fuse amperage
     if (fuse.amperage && data.feedAmperage > fuse.amperage) {
       throw new ApiError(
         400,
-        `Sub-panel feed amperage (${data.feedAmperage}A) cannot exceed fuse amperage (${fuse.amperage}A)`
+        `Sub-panel feed amperage (${data.feedAmperage}A) cannot exceed breaker amperage (${fuse.amperage}A)`
       );
     }
 

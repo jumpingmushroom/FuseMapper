@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../db.js';
 import { ApiError } from '../middleware/error-handler.js';
+import { assertRowHasSpace, assertSlotFree } from './fuses.js';
 
 const router = Router();
 
@@ -108,6 +109,7 @@ const panelIncludes = {
         include: { room: true },
         orderBy: { sortOrder: 'asc' as const },
       },
+      subPanel: true,
     },
     orderBy: [
       { slotNumber: { sort: 'asc' as const, nulls: 'last' as const } },
@@ -307,27 +309,15 @@ router.post('/:panelId/fuses', async (req, res, next) => {
       panelId: req.params.panelId,
     });
 
-    // Run the check-then-act (capacity/panel validation, sortOrder derivation,
+    // Run the check-then-act (capacity/slot validation, sortOrder derivation,
     // create) inside one transaction so a concurrent create can't slip past the
     // capacity limit or duplicate the derived sortOrder.
     const fuse = await prisma.$transaction(async (tx) => {
       if (data.rowId) {
-        const row = await tx.row.findUnique({
-          where: { id: data.rowId },
-          include: { _count: { select: { fuses: true } } },
-        });
-        if (!row) {
-          throw new ApiError(404, 'Row not found');
-        }
-        if (row.panelId !== data.panelId) {
-          throw new ApiError(400, 'Row belongs to a different panel');
-        }
-        if (row._count.fuses >= row.maxFuses) {
-          throw new ApiError(
-            400,
-            `Row is full (${row.maxFuses}/${row.maxFuses} fuses). Either increase the row limit or choose a different row.`
-          );
-        }
+        await assertRowHasSpace(tx, data.panelId, data.rowId, data.poles);
+      }
+      if (data.slotNumber) {
+        await assertSlotFree(tx, data.panelId, data.slotNumber, data.poles);
       }
 
       if (data.sortOrder === undefined) {

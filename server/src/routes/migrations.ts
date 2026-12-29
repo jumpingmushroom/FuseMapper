@@ -26,7 +26,8 @@ async function writeLog(log: RoomColorMigrationLog): Promise<void> {
 // GET /api/migrations/room-colors
 router.get('/room-colors', async (_req, res, next) => {
   try {
-    const log = await readLog();
+    // A fresh install never ran the migration; null means nothing to show.
+    const log = existsSync(LOG_PATH) ? await readLog() : null;
     res.json({ data: log, success: true });
   } catch (err) {
     next(err);
