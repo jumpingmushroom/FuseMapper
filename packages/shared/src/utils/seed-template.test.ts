@@ -29,4 +29,10 @@ describe('expandTemplate', () => {
     expect(p.mainBreakerAmperage).toBe(63);
     expect(p.mainBreakerPoles).toBe(3);
   });
+
+  it('has no overlapping slots across the whole panel', () => {
+    const { fuses } = expandTemplate(NORWEGIAN_HOUSEHOLD_TEMPLATE);
+    const taken = fuses.flatMap(f => Array.from({ length: f.poles }, (_, i) => f.slotNumber + i));
+    expect(new Set(taken).size).toBe(taken.length);
+  });
 });

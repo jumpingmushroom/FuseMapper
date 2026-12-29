@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { calculateLoad, type PanelWithRows, type Room } from '@fusemapper/shared';
+import { calculateFuseLoad, type PanelWithRows, type Room } from '@fusemapper/shared';
 import { useExpandedRow } from '@/stores/expandedRow';
 import { FuseNode } from '@/components/panel/FuseNode';
 
@@ -45,11 +45,7 @@ export function RoomExpanded({ room, panels, rooms }: RoomExpandedProps) {
           }
           for (const d of fuse.hardwiredDevices ?? []) collect(d);
           if (deviceNames.length > 0) {
-            const load = calculateLoad({
-              fuseId: fuse.id, amperage: fuse.amperage,
-              sockets: fuse.sockets ?? [], junctionBoxes: fuse.junctionBoxes ?? [],
-              hardwiredDevices: fuse.hardwiredDevices ?? [],
-            });
+            const load = calculateFuseLoad(fuse);
             out.push({
               panelId: panel.id, panelName: panel.name,
               rowId: row.id, rowLabel: row.label ?? `Row ${row.position + 1}`,

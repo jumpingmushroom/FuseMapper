@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Zap, ChevronRight, ArrowLeft, AlertTriangle } from 'lucide-react';
 import { usePanels, usePanel } from '@/hooks/usePanels';
 import { LoadBar } from '@/components/ui/LoadBar';
-import { calculateLoad } from '@fusemapper/shared';
+import { calculateFuseLoad } from '@fusemapper/shared';
 import type { PanelWithRows, RowWithFuses } from '@fusemapper/shared';
 
 type View =
@@ -13,13 +13,7 @@ type View =
 function countOverloadedFuses(row: RowWithFuses): number {
   return row.fuses.filter((fuse) => {
     if (!fuse.amperage) return false;
-    const { status } = calculateLoad({
-      fuseId: fuse.id,
-      amperage: fuse.amperage,
-      sockets: fuse.sockets,
-      junctionBoxes: fuse.junctionBoxes,
-      hardwiredDevices: fuse.hardwiredDevices,
-    });
+    const { status } = calculateFuseLoad(fuse);
     return status === 'danger';
   }).length;
 }
@@ -88,13 +82,7 @@ function PanelDrilldown({ view, setView }: { view: View; setView: (v: View) => v
         )}
         {fuses.map((fuse) => {
           const load = fuse.amperage
-            ? calculateLoad({
-                fuseId: fuse.id,
-                amperage: fuse.amperage,
-                sockets: fuse.sockets,
-                junctionBoxes: fuse.junctionBoxes,
-                hardwiredDevices: fuse.hardwiredDevices,
-              })
+            ? calculateFuseLoad(fuse)
             : null;
           const status = load?.status ?? 'safe';
           const pct = load?.loadPercentage ?? 0;

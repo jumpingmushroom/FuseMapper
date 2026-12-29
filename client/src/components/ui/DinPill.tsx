@@ -6,7 +6,7 @@ export type RailColor = 'rail-mcb' | 'rail-rcbo' | 'rail-rcd' | 'rail-main' | 'r
 
 interface FusePillProps {
   kind: 'fuse';
-  circuitNumber: number;
+  circuitNumber: number | string;
   slotWidth: number;
   railColor: RailColor;
   status: LoadStatus;

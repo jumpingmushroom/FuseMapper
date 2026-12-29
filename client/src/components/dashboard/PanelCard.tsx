@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { MapPin, Trash2 } from 'lucide-react';
-import { calculateLoad } from '@fusemapper/shared';
+import { calculateFuseLoad } from '@fusemapper/shared';
 import type { PanelWithRows, RowWithFuses, FuseWithSockets } from '@fusemapper/shared';
 import { HealthStrip } from '@/components/ui/HealthStrip';
 import type { HealthStripRow } from '@/components/ui/HealthStrip';
@@ -13,13 +13,7 @@ interface PanelCardProps {
 
 function fuseLoadStatus(fuse: FuseWithSockets): LoadStatus {
   if (!fuse.isActive) return 'inactive';
-  const load = calculateLoad({
-    fuseId: fuse.id,
-    amperage: fuse.amperage,
-    sockets: fuse.sockets,
-    junctionBoxes: fuse.junctionBoxes,
-    hardwiredDevices: fuse.hardwiredDevices,
-  });
+  const load = calculateFuseLoad(fuse);
   return load.status;
 }
 
@@ -40,13 +34,7 @@ export function PanelCard({ panel, onDelete }: PanelCardProps) {
   const totalFuses = allFuses.length;
 
   const totalWattage = allFuses.reduce((sum, fuse) => {
-    const load = calculateLoad({
-      fuseId: fuse.id,
-      amperage: fuse.amperage,
-      sockets: fuse.sockets,
-      junctionBoxes: fuse.junctionBoxes,
-      hardwiredDevices: fuse.hardwiredDevices,
-    });
+    const load = calculateFuseLoad(fuse);
     return sum + load.totalWattage;
   }, 0);
   const totalKw = totalWattage / 1000;
@@ -55,13 +43,7 @@ export function PanelCard({ panel, onDelete }: PanelCardProps) {
   const loadPercent = maxWattage > 0 ? Math.round((totalWattage / maxWattage) * 100) : 0;
 
   const overloadedCount = allFuses.filter(f => {
-    const load = calculateLoad({
-      fuseId: f.id,
-      amperage: f.amperage,
-      sockets: f.sockets,
-      junctionBoxes: f.junctionBoxes,
-      hardwiredDevices: f.hardwiredDevices,
-    });
+    const load = calculateFuseLoad(f);
     return load.status === 'danger';
   }).length;
 

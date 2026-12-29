@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { Settings as SettingsIcon } from 'lucide-react';
 import clsx from 'clsx';
 import type { FuseWithSockets, UpdateFuseInput, Room } from '@fusemapper/shared';
-import { calculateLoad } from '@fusemapper/shared';
+import { calculateFuseLoad } from '@fusemapper/shared';
 import { FuseModal } from './FuseModal';
 import { SocketChain } from './SocketChain';
 import { HardwiredDeviceList } from '../device/HardwiredDeviceList';
@@ -51,13 +51,7 @@ export function FuseNode({ fuse, panelId = '', onNavigateToSubPanel, readOnly = 
     disabled: isSPD,
   });
 
-  const load = calculateLoad({
-    fuseId: fuse.id,
-    amperage: fuse.amperage,
-    sockets: fuse.sockets,
-    junctionBoxes: fuse.junctionBoxes,
-    hardwiredDevices: fuse.hardwiredDevices,
-  });
+  const load = calculateFuseLoad(fuse);
 
   const subPanel = (fuse as any).subPanel;
   const hasSubPanel = !!subPanel;

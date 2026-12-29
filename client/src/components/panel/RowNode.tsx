@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { RowWithFuses, UpdateRowInput } from '@fusemapper/shared';
-import { calculateLoad } from '@fusemapper/shared';
+import { calculateFuseLoad } from '@fusemapper/shared';
 import { useExpandedRow } from '@/stores/expandedRow';
 import { useUpdateRow, useDeleteRow } from '@/hooks';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
@@ -21,13 +21,7 @@ interface RowNodeProps {
 
 function buildStripFuses(row: RowWithFuses): StripFuse[] {
   return row.fuses.map(fuse => {
-    const load = calculateLoad({
-      fuseId: fuse.id,
-      amperage: fuse.amperage,
-      sockets: fuse.sockets,
-      junctionBoxes: fuse.junctionBoxes,
-      hardwiredDevices: fuse.hardwiredDevices,
-    });
+    const load = calculateFuseLoad(fuse);
     return {
       id: fuse.id,
       label: fuse.label ?? 'Unnamed',
@@ -58,13 +52,7 @@ function calculateRowKw(row: RowWithFuses): number {
 function countOverloaded(row: RowWithFuses): number {
   return row.fuses.filter(fuse => {
     if (fuse.type === 'SPD' || !fuse.amperage) return false;
-    const load = calculateLoad({
-      fuseId: fuse.id,
-      amperage: fuse.amperage,
-      sockets: fuse.sockets,
-      junctionBoxes: fuse.junctionBoxes,
-      hardwiredDevices: fuse.hardwiredDevices,
-    });
+    const load = calculateFuseLoad(fuse);
     return load.status === 'danger';
   }).length;
 }

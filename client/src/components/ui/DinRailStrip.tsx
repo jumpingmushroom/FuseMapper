@@ -35,7 +35,7 @@ export function DinRailStrip({ capacity, fuses, onPillClick, onEmptyClick }: Din
           <DinPill
             key={`f-${slot.fuse.id}`}
             kind="fuse"
-            circuitNumber={slot.startSlot}
+            circuitNumber={slot.startSlot ?? '–'}
             slotWidth={slot.poles}
             railColor={railByType[slot.fuse.type]}
             status={slot.fuse.loadStatus}

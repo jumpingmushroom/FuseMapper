@@ -1,6 +1,6 @@
 import type { BreadcrumbSegment } from '@/components/ui/Breadcrumb';
 import type { PanelWithRows } from '@fusemapper/shared';
-import { calculateLoad, statusOf } from '@fusemapper/shared';
+import { calculateFuseLoad, statusOf } from '@fusemapper/shared';
 import type { LoadStatus } from '@/components/ui/LoadBar';
 import type { PanelHierarchyItem } from '@/api/panels';
 
@@ -67,13 +67,7 @@ export function computePanelLoad(panel: PanelWithRows): PanelLoadSummary {
 
   for (const row of rows) {
     for (const fuse of row.fuses) {
-      const result = calculateLoad({
-        fuseId: fuse.id,
-        amperage: fuse.amperage,
-        sockets: fuse.sockets ?? [],
-        junctionBoxes: fuse.junctionBoxes,
-        hardwiredDevices: fuse.hardwiredDevices,
-      });
+      const result = calculateFuseLoad(fuse);
       totalWattage += result.totalWattage;
       if (result.status === 'danger') overloadedCount++;
       else if (result.status === 'warning') warningCount++;
@@ -83,13 +77,7 @@ export function computePanelLoad(panel: PanelWithRows): PanelLoadSummary {
   // Also include unassigned fuses (panel.fuses without a rowId)
   const unassigned = (panel as any).fuses?.filter((f: any) => !f.rowId) ?? [];
   for (const fuse of unassigned) {
-    const result = calculateLoad({
-      fuseId: fuse.id,
-      amperage: fuse.amperage,
-      sockets: fuse.sockets ?? [],
-      junctionBoxes: fuse.junctionBoxes,
-      hardwiredDevices: fuse.hardwiredDevices,
-    });
+    const result = calculateFuseLoad(fuse);
     totalWattage += result.totalWattage;
     if (result.status === 'danger') overloadedCount++;
     else if (result.status === 'warning') warningCount++;
