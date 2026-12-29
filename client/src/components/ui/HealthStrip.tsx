@@ -4,6 +4,8 @@ import type { LoadStatus } from './LoadBar';
 
 export interface HealthStripRow {
   slotCapacity: number;
+  /** First slot number of the row in the panel-wide numbering. */
+  startSlot?: number;
   fuses: { slotNumber: number | null; poles: number; loadStatus: LoadStatus }[];
 }
 
@@ -20,7 +22,7 @@ export function HealthStrip({ rows, className }: HealthStripProps) {
   return (
     <div className={clsx('flex flex-col gap-0.5', className)} aria-hidden>
       {rows.map((row, rIdx) => {
-        const slots = renderableSlots(row.fuses, row.slotCapacity);
+        const slots = renderableSlots(row.fuses, row.slotCapacity, row.startSlot);
         return (
           <div key={rIdx} className="flex items-stretch h-3 gap-0.5">
             {slots.map((slot, i) => (

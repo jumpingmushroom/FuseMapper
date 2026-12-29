@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { AlertTriangle } from 'lucide-react';
-import { Button, Card, CardBody } from '@/components/ui';
+import { Card, CardBody } from '@/components/ui';
 
 export function NotFoundPage() {
   return (
@@ -15,8 +15,8 @@ export function NotFoundPage() {
           <p className="text-gray-500 mb-6">
             The page you're looking for doesn't exist or has been moved.
           </p>
-          <Link to="/">
-            <Button>Back to Dashboard</Button>
+          <Link to="/" className="btn-primary min-h-[44px]">
+            Back to panels
           </Link>
         </CardBody>
       </Card>
