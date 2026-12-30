@@ -58,19 +58,23 @@ function FusePillInner(props: FusePillProps) {
       type="button"
       onClick={onClick}
       title={label}
-      aria-label={`Circuit ${circuitNumber}: ${label}`}
+      aria-label={`Breaker ${circuitNumber} ${label}`}
       style={{ flexGrow: slotWidth, flexBasis: 0 }}
       className={clsx(
-        'relative h-7 rounded-sm mx-0.5 focus-ring text-white flex items-center justify-center overflow-hidden',
+        'relative h-10 rounded-sm mx-0.5 focus-ring text-white flex items-center justify-center overflow-hidden',
         railBg[railColor],
         isDropTarget && 'ring-2 ring-white ring-offset-1',
       )}
       data-drop-target="din-pill"
     >
       <span className={clsx('absolute inset-x-0 bottom-0 h-[40%] transition-colors duration-300', fillByStatus[status])} />
-      <span className="relative mono text-xs font-medium flex items-center gap-1">
-        {status === 'danger' && <span aria-hidden>⚠</span>}
-        {circuitNumber}
+      <span className="relative w-full px-1 text-xs leading-4 font-medium flex flex-col items-center [container-type:inline-size]">
+        <span className="mono whitespace-nowrap">
+          {status === 'danger' && <span aria-hidden>⚠ </span>}
+          {circuitNumber}{' '}
+        </span>
+        {/* Only where the pill is wide enough to show more than a letter or two */}
+        <span className="hidden [@container(min-width:2.5rem)]:block max-w-full truncate">{label}</span>
       </span>
       {slotWidth > 1 && (
         <span className="absolute inset-y-1 left-0 w-px bg-white/20" aria-hidden />
@@ -82,22 +86,16 @@ function FusePillInner(props: FusePillProps) {
 export function DinPill(props: DinPillProps) {
   if (props.kind === 'empty') {
     return (
-      <div
-        role="button"
-        tabIndex={0}
-        aria-label={`Empty slot ${props.circuitNumber}`}
+      <button
+        type="button"
+        aria-label={`Add breaker in slot ${props.circuitNumber}`}
+        title={`Add breaker in slot ${props.circuitNumber}`}
         onClick={props.onClick}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            props.onClick?.();
-          }
-        }}
         style={{ flexGrow: 1, flexBasis: 0 }}
-        className="h-7 border border-dashed border-slate-300 rounded-sm mx-0.5 flex items-center justify-center mono text-xs text-slate-400 focus-ring"
+        className="h-10 border border-dashed border-slate-300 rounded-sm mx-0.5 flex items-center justify-center mono text-xs text-ink-muted hover:border-ink-muted hover:text-ink focus-ring"
       >
         {props.circuitNumber}
-      </div>
+      </button>
     );
   }
   return <FusePillInner {...props} />;

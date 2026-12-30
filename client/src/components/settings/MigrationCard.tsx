@@ -1,15 +1,12 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { get } from '@/api';
 import { SwatchPicker } from '@/components/ui/SwatchPicker';
 import { Card, CardHeader, CardBody } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import type { RoomColorMigrationLog, RoomColorUpdate } from '@fusemapper/shared';
 
 async function fetchMigrationLog(): Promise<RoomColorMigrationLog | null> {
-  const res = await fetch('/api/migrations/room-colors');
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error('Failed to fetch migration log');
-  const json = await res.json();
-  return json.data as RoomColorMigrationLog;
+  return (await get<RoomColorMigrationLog | null>('/migrations/room-colors')) ?? null;
 }
 
 export function MigrationCard() {
@@ -55,7 +52,7 @@ export function MigrationCard() {
     },
   });
 
-  if (isLoading || !data || data.dismissedAt) return null;
+  if (isLoading || !data?.updates?.length || data.dismissedAt) return null;
 
   return (
     <Card>

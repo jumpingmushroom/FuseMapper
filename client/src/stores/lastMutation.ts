@@ -14,8 +14,11 @@ interface LastMutationState {
   clear: () => void;
 }
 
+// Undo and Retry need time to notice, decide and reach for the button.
+const lifetime = (p: Omit<PendingInverse, 'expiresAt'>) => (p.undo || p.retry ? 15000 : 6000);
+
 export const useLastMutation = create<LastMutationState>(set => ({
   pending: null,
-  record: p => set({ pending: { ...p, expiresAt: Date.now() + 6000 } }),
+  record: p => set({ pending: { ...p, expiresAt: Date.now() + lifetime(p) } }),
   clear: () => set({ pending: null }),
 }));

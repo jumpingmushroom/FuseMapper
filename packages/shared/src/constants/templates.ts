@@ -29,7 +29,7 @@ export interface PanelTemplateFuse {
 export const BLANK_TEMPLATE: PanelTemplate = {
   id: 'blank',
   label: 'Blank panel',
-  description: 'Empty panel. Add rows and fuses yourself.',
+  description: 'Empty panel. Add rows and breakers yourself.',
   mainBreakerAmperage: null,
   mainBreakerPoles: 2,
   rows: [],

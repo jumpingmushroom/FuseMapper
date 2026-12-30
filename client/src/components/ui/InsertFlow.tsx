@@ -1,28 +1,46 @@
 import { useState } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { DEVICE_PRESETS, DEVICE_CATEGORIES } from '@fusemapper/shared';
-import type { DevicePreset, PanelWithRows, RowWithFuses, FuseWithSockets } from '@fusemapper/shared';
+import type { DevicePreset, FuseWithSockets, PanelWithRows, RowWithFuses } from '@fusemapper/shared';
+import { breakerName } from './jumpSearch';
+import { PickList } from './PickList';
 
 export interface InsertFlowResult {
   preset: DevicePreset;
   fuseId: string;
+  breakerName: string;
+  rowId: string;
 }
 
 interface InsertFlowProps {
-  /** The currently open panel's full data, or null if none open. */
-  panel: PanelWithRows | null;
+  panel: PanelWithRows;
   onComplete: (result: InsertFlowResult) => void;
-  onCancel?: () => void;
+  onCancel: () => void;
 }
 
-type Step = 'device' | 'row' | 'fuse';
+const STEPS = ['Device', 'Row', 'Breaker'];
 
-function StepList({ steps, current }: { steps: string[]; current: number }) {
+const PRESET_ITEMS = DEVICE_CATEGORIES.flatMap(cat =>
+  DEVICE_PRESETS.filter(p => p.category === cat.value).map((preset, i) => ({
+    id: `${cat.value}-${i}`,
+    label: preset.name,
+    detail: `${preset.estimatedWattage}W`,
+    group: cat.label,
+    preset,
+  })),
+);
+
+const rowName = (row: RowWithFuses) => row.label || `Row ${row.position + 1}`;
+
+// Surge protectors don't feed devices; drag and drop refuses them too.
+const feedingBreakers = (row: RowWithFuses): FuseWithSockets[] => row.fuses.filter(f => f.type !== 'SPD');
+
+function StepList({ current }: { current: number }) {
   return (
-    <ol className="flex items-center gap-2 mb-4 text-xs text-ink-muted">
-      {steps.map((s, i) => (
-        <li key={s} className="flex items-center gap-2">
-          {i > 0 && <ChevronRight size={12} />}
+    <ol className="flex items-center gap-2 text-xs text-ink-muted">
+      {STEPS.map((s, i) => (
+        <li key={s} aria-current={i === current ? 'step' : undefined} className="flex items-center gap-2">
+          {i > 0 && <ChevronRight size={12} aria-hidden />}
           <span className={i === current ? 'text-ink font-medium' : ''}>{s}</span>
         </li>
       ))}
@@ -31,135 +49,63 @@ function StepList({ steps, current }: { steps: string[]; current: number }) {
 }
 
 export function InsertFlow({ panel, onComplete, onCancel }: InsertFlowProps) {
-  const [step, setStep] = useState<Step>('device');
-  const [selectedPreset, setSelectedPreset] = useState<DevicePreset | null>(null);
-  const [selectedRow, setSelectedRow] = useState<RowWithFuses | null>(null);
-  const [query, setQuery] = useState('');
+  const [preset, setPreset] = useState<DevicePreset | null>(null);
+  const [row, setRow] = useState<RowWithFuses | null>(null);
 
-  const steps = ['Device', 'Row', 'Circuit'];
-  const stepIndex = step === 'device' ? 0 : step === 'row' ? 1 : 2;
+  const includes = (text: string, query: string) => text.toLowerCase().includes(query.trim().toLowerCase());
 
-  // --- Step 1: device search ---
-  if (step === 'device') {
-    const q = query.toLowerCase();
-    const filtered = DEVICE_PRESETS.filter(
-      p => p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q),
-    );
-    const byCategory = DEVICE_CATEGORIES.map(cat => ({
-      ...cat,
-      presets: filtered.filter(p => p.category === cat.value),
-    })).filter(c => c.presets.length > 0);
-
+  if (!preset) {
     return (
       <div className="flex flex-col gap-3">
-        <StepList steps={steps} current={stepIndex} />
-        <input
-          autoFocus
-          className="input text-sm"
-          placeholder="Search devices…"
-          value={query}
-          onChange={e => setQuery(e.target.value)}
+        <StepList current={0} />
+        <PickList
+          key="device"
+          label="Search devices"
+          search={q => PRESET_ITEMS.filter(i => includes(i.label, q) || includes(i.preset.category, q))}
+          onPick={item => setPreset(item.preset)}
+          emptyText={q => `No devices match "${q}"`}
         />
-        <div className="flex flex-col gap-3 max-h-64 overflow-y-auto pr-1">
-          {byCategory.map(cat => (
-            <div key={cat.value}>
-              <p className="text-xs font-medium text-ink-muted uppercase tracking-wide mb-1">{cat.label}</p>
-              <div className="flex flex-col gap-0.5">
-                {cat.presets.map((preset, i) => (
-                  <button
-                    key={`${preset.name}-${i}`}
-                    type="button"
-                    className="flex items-center gap-3 px-3 py-2 rounded text-left hover:bg-surface-hover focus-ring"
-                    onClick={() => { setSelectedPreset(preset); setStep('row'); }}
-                  >
-                    <span className="text-sm font-medium text-ink">{preset.name}</span>
-                    <span className="text-xs text-ink-muted ml-auto">{preset.estimatedWattage}W</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
-          {byCategory.length === 0 && (
-            <p className="text-sm text-ink-muted py-4 text-center">No devices match "{query}"</p>
-          )}
-        </div>
-        {onCancel && (
-          <button type="button" className="btn-ghost btn-sm self-start mt-1" onClick={onCancel}>
-            Cancel
-          </button>
-        )}
+        <button type="button" className="btn-ghost btn-sm self-start" onClick={onCancel}>Cancel</button>
       </div>
     );
   }
 
-  // --- Step 2: row selection ---
-  if (step === 'row') {
-    if (!panel) {
-      return (
-        <div className="flex flex-col gap-3">
-          <StepList steps={steps} current={stepIndex} />
-          <p className="text-sm text-ink-muted py-4 text-center">Open a panel to select a row.</p>
-          <button type="button" className="btn-ghost btn-sm self-start" onClick={() => setStep('device')}>
-            Back
-          </button>
-        </div>
-      );
-    }
-    const rows = panel.rows ?? [];
+  if (!row) {
     return (
       <div className="flex flex-col gap-3">
-        <StepList steps={steps} current={stepIndex} />
-        <p className="text-sm text-ink font-medium">Adding: {selectedPreset?.name}</p>
-        <div className="flex flex-col gap-0.5 max-h-48 overflow-y-auto">
-          {rows.map(row => (
-            <button
-              key={row.id}
-              type="button"
-              className="flex items-center gap-3 px-3 py-2 rounded text-left hover:bg-surface-hover focus-ring"
-              onClick={() => { setSelectedRow(row as RowWithFuses); setStep('fuse'); }}
-            >
-              <span className="text-sm text-ink">{row.label || `Row ${row.position + 1}`}</span>
-              <span className="text-xs text-ink-muted ml-auto">{(row as RowWithFuses).fuses?.length ?? 0} circuits</span>
-            </button>
-          ))}
-          {rows.length === 0 && (
-            <p className="text-sm text-ink-muted py-4 text-center">No rows in this panel.</p>
-          )}
-        </div>
-        <button type="button" className="btn-ghost btn-sm self-start" onClick={() => setStep('device')}>
-          Back
-        </button>
+        <StepList current={1} />
+        <p className="text-sm text-ink font-medium">Adding: {preset.name}</p>
+        <PickList
+          key="row"
+          label="Search rows"
+          search={q => panel.rows.filter(r => includes(rowName(r), q)).map(r => {
+            const count = feedingBreakers(r).length;
+            return { id: r.id, label: rowName(r), detail: `${count} breaker${count !== 1 ? 's' : ''}`, row: r };
+          })}
+          onPick={item => setRow(item.row)}
+          emptyText={q => (q ? `No rows match "${q}"` : 'No rows in this panel.')}
+        />
+        <button type="button" className="btn-ghost btn-sm self-start" onClick={() => setPreset(null)}>Back</button>
       </div>
     );
   }
 
-  // --- Step 3: fuse selection ---
-  const fuses = (selectedRow?.fuses ?? []) as FuseWithSockets[];
   return (
     <div className="flex flex-col gap-3">
-      <StepList steps={steps} current={stepIndex} />
-      <p className="text-sm text-ink font-medium">
-        {selectedPreset?.name} → {selectedRow?.label || `Row ${(selectedRow?.position ?? 0) + 1}`}
-      </p>
-      <div className="flex flex-col gap-0.5 max-h-48 overflow-y-auto">
-        {fuses.map(fuse => (
-          <button
-            key={fuse.id}
-            type="button"
-            className="flex items-center gap-3 px-3 py-2 rounded text-left hover:bg-surface-hover focus-ring"
-            onClick={() => onComplete({ preset: selectedPreset!, fuseId: fuse.id })}
-          >
-            <span className="text-sm text-ink">{fuse.label || `Circuit ${fuse.slotNumber ?? ''}`}</span>
-            {fuse.amperage && <span className="text-xs text-ink-muted ml-auto">{fuse.amperage}A</span>}
-          </button>
-        ))}
-        {fuses.length === 0 && (
-          <p className="text-sm text-ink-muted py-4 text-center">No circuits in this row.</p>
-        )}
-      </div>
-      <button type="button" className="btn-ghost btn-sm self-start" onClick={() => setStep('row')}>
-        Back
-      </button>
+      <StepList current={2} />
+      <p className="text-sm text-ink font-medium">{preset.name} → {rowName(row)}</p>
+      <PickList
+        key="breaker"
+        label="Search breakers"
+        search={q => feedingBreakers(row).filter(f => includes(breakerName(f), q)).map(f => ({
+          id: f.id,
+          label: breakerName(f),
+          detail: f.amperage ? `${f.amperage}A` : undefined,
+        }))}
+        onPick={item => onComplete({ preset, fuseId: item.id, breakerName: item.label, rowId: row.id })}
+        emptyText={q => (q ? `No breakers match "${q}"` : 'No breakers in this row can feed a device.')}
+      />
+      <button type="button" className="btn-ghost btn-sm self-start" onClick={() => setRow(null)}>Back</button>
     </div>
   );
 }

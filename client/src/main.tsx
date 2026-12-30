@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider, MutationCache } from '@tanstack/react-query';
 import App from './App';
 import './index.css';
+import { roomKeys } from './hooks/useRooms';
 import { useLastMutation } from './stores/lastMutation';
 
 const queryClient = new QueryClient({
@@ -11,6 +12,8 @@ const queryClient = new QueryClient({
   // failed submit never leaves the UI silently stuck. Mutations with their own
   // onError run afterwards and can replace this with a more specific message.
   mutationCache: new MutationCache({
+    // Rooms show counts of what is assigned to them, so any change can affect them.
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: roomKeys.all }); },
     onError: (error) => {
       const message = error instanceof Error ? error.message : 'Something went wrong';
       useLastMutation.getState().record({ kind: 'error', message });

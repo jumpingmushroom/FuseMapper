@@ -1,76 +1,57 @@
 import { Link } from 'react-router-dom';
 import { MapPin, Trash2 } from 'lucide-react';
-import { calculateFuseLoad } from '@fusemapper/shared';
-import type { PanelWithRows, RowWithFuses, FuseWithSockets } from '@fusemapper/shared';
+import { calculateFuseLoad, rowStartSlot } from '@fusemapper/shared';
+import type { PanelWithRows } from '@fusemapper/shared';
 import { HealthStrip } from '@/components/ui/HealthStrip';
 import type { HealthStripRow } from '@/components/ui/HealthStrip';
-import type { LoadStatus } from '@/components/ui/LoadBar';
+import { LoadIssues } from '@/components/ui/LoadIssues';
+import { computePanelLoad } from '@/pages/panel-summary';
 
 interface PanelCardProps {
   panel: PanelWithRows;
-  onDelete: (id: string) => void;
-}
-
-function fuseLoadStatus(fuse: FuseWithSockets): LoadStatus {
-  if (!fuse.isActive) return 'inactive';
-  const load = calculateFuseLoad(fuse);
-  return load.status;
+  onDelete: (panel: PanelWithRows) => void;
 }
 
 export function PanelCard({ panel, onDelete }: PanelCardProps) {
   const rows = panel.rows ?? [];
 
-  const healthRows: HealthStripRow[] = rows.map((row: RowWithFuses) => ({
+  const healthRows: HealthStripRow[] = rows.map((row) => ({
     slotCapacity: row.maxFuses,
-    fuses: row.fuses.map((f: FuseWithSockets) => ({
+    startSlot: rowStartSlot(rows, row.id),
+    fuses: row.fuses.map((f) => ({
       slotNumber: f.slotNumber,
       poles: f.poles,
-      loadStatus: fuseLoadStatus(f),
+      loadStatus: f.isActive ? calculateFuseLoad(f).status : 'inactive',
     })),
   }));
 
-  // Panel-level metrics
-  const allFuses = rows.flatMap((r: RowWithFuses) => r.fuses);
-  const totalFuses = allFuses.length;
-
-  const totalWattage = allFuses.reduce((sum, fuse) => {
-    const load = calculateFuseLoad(fuse);
-    return sum + load.totalWattage;
-  }, 0);
-  const totalKw = totalWattage / 1000;
-
-  const maxWattage = panel.mainBreakerAmperage ? panel.mainBreakerAmperage * 230 : 0;
-  const loadPercent = maxWattage > 0 ? Math.round((totalWattage / maxWattage) * 100) : 0;
-
-  const overloadedCount = allFuses.filter(f => {
-    const load = calculateFuseLoad(f);
-    return load.status === 'danger';
-  }).length;
-
-  const isSubPanel = !!panel.parentFuseId;
+  const { totalKw, loadPercent, overloadedCount, nearLimitCount, breakerCount } = computePanelLoad(panel);
+  const supply = panel.mainBreakerAmperage != null
+    ? `Main ${panel.mainBreakerAmperage}A`
+    : panel.feedAmperage != null ? `Feed ${panel.feedAmperage}A` : null;
 
   return (
     <div className="relative card-surface flex flex-col overflow-hidden hover:shadow-md transition-shadow">
       {/* Delete button */}
       <button
         type="button"
-        onClick={(e) => { e.preventDefault(); onDelete(panel.id); }}
+        onClick={() => onDelete(panel)}
         className="absolute top-3 right-3 p-1.5 text-ink-muted hover:text-status-danger hover:bg-paper rounded btn-ghost"
-        aria-label="Delete panel"
+        aria-label={`Delete ${panel.name}`}
       >
         <Trash2 size={16} />
       </button>
 
       <Link to={`/panels/${panel.id}`} className="flex flex-col gap-3 p-4 pr-10">
         {/* Sub-panel chip */}
-        {isSubPanel && (
+        {panel.parentFuseId && (
           <span className="self-start text-xs bg-rail-rcbo/10 text-rail-rcbo px-2 py-0.5 rounded mono">
             Sub-panel
           </span>
         )}
 
         {/* Name */}
-        <h3 className="text-lg font-medium text-ink leading-snug">{panel.name}</h3>
+        <h2 className="text-lg font-medium text-ink leading-snug">{panel.name}</h2>
 
         {/* Location */}
         {panel.location && (
@@ -87,16 +68,14 @@ export function PanelCard({ panel, onDelete }: PanelCardProps) {
 
         {/* Metrics */}
         <div className="flex flex-wrap gap-3 mono text-xs text-ink-muted pt-1 border-t border-hairline">
-          {panel.mainBreakerAmperage != null && (
+          {supply && (
             <span>
-              Main {panel.mainBreakerAmperage}A
-              {totalFuses > 0 && ` · ${totalKw.toFixed(1)} kW (${loadPercent}%)`}
+              {supply}
+              {breakerCount > 0 && loadPercent != null && ` · ${totalKw.toFixed(1)} kW (${Math.round(loadPercent)}%)`}
             </span>
           )}
-          <span>{totalFuses} fuse{totalFuses !== 1 ? 's' : ''}</span>
-          {overloadedCount > 0 && (
-            <span className="text-status-danger">⚠ {overloadedCount} overloaded</span>
-          )}
+          <span>{breakerCount} breaker{breakerCount !== 1 ? 's' : ''}</span>
+          <LoadIssues overloaded={overloadedCount} nearLimit={nearLimitCount} />
         </div>
       </Link>
     </div>

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import type { Row, CreateRowInput } from '@fusemapper/shared';
-import { Modal, Button, Input } from '@/components/ui';
+import { Modal, ModalActions, Button, Input } from '@/components/ui';
 import { Trash2 } from 'lucide-react';
 
 type RowFormData = Omit<CreateRowInput, 'panelId'>;
@@ -46,6 +46,8 @@ export function RowModal({
     }
   }, [row, open]);
 
+  const breakerCount = row?.fuses?.length ?? 0;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const data: RowFormData = {
@@ -71,7 +73,7 @@ export function RowModal({
         />
 
         <Input
-          label="Maximum Fuses"
+          label="Slots in this row"
           type="number"
           min="1"
           max="50"
@@ -90,30 +92,36 @@ export function RowModal({
           />
         )}
 
-        <div className="flex justify-between pt-4">
-          {row && onDelete ? (
-            <Button
-              type="button"
-              variant="danger"
-              size="sm"
-              onClick={onDelete}
-              loading={deleteLoading}
-              icon={<Trash2 size={16} />}
-            >
-              Delete
-            </Button>
-          ) : (
-            <div />
+        {breakerCount > 0 && (
+          <p id="row-delete-blocked" className="text-sm text-ink-muted">
+            Move or delete this row's {breakerCount} breaker{breakerCount === 1 ? '' : 's'} first.
+          </p>
+        )}
+
+        <ModalActions>
+          {row && onDelete && (
+            <div className="mr-auto">
+              <Button
+                type="button"
+                variant="danger"
+                size="sm"
+                onClick={onDelete}
+                loading={deleteLoading}
+                disabled={breakerCount > 0}
+                aria-describedby={breakerCount > 0 ? 'row-delete-blocked' : undefined}
+                icon={<Trash2 size={16} />}
+              >
+                Delete
+              </Button>
+            </div>
           )}
-          <div className="flex gap-3">
-            <Button type="button" variant="secondary" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" loading={loading}>
-              {row ? 'Save' : 'Add Row'}
-            </Button>
-          </div>
-        </div>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={loading}>
+            {row ? 'Save' : 'Add Row'}
+          </Button>
+        </ModalActions>
       </form>
     </Modal>
   );

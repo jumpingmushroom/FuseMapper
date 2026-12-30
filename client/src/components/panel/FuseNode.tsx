@@ -3,9 +3,9 @@ import { useDroppable } from '@dnd-kit/core';
 import { Link } from 'react-router-dom';
 import { Settings as SettingsIcon } from 'lucide-react';
 import clsx from 'clsx';
-import type { FuseWithSockets, UpdateFuseInput, Room } from '@fusemapper/shared';
+import type { FuseWithSockets, Room } from '@fusemapper/shared';
 import { calculateFuseLoad } from '@fusemapper/shared';
-import { FuseModal } from './FuseModal';
+import { FuseModal, type FuseFormData } from './FuseModal';
 import { SocketChain } from './SocketChain';
 import { HardwiredDeviceList } from '../device/HardwiredDeviceList';
 import { useUpdateFuse, useDeleteFuse, useRooms, useDominantRoom } from '@/hooks';
@@ -67,13 +67,25 @@ export function FuseNode({ fuse, panelId = '', onNavigateToSubPanel, readOnly = 
 
   const hasDevices = totalDevices > 0;
 
-  const handleUpdate = async (data: UpdateFuseInput) => {
-    await updateFuse.mutateAsync({ id: fuse.id, data });
+  const handleUpdate = async (data: FuseFormData) => {
+    await updateFuse.mutateAsync({
+      id: fuse.id,
+      data: {
+        ...data,
+        // JSON drops undefined, so a cleared value must be sent as null.
+        rowId: data.rowId ?? null,
+        slotNumber: data.slotNumber ?? null,
+        circuitLength: data.circuitLength ?? null,
+        spdVoltageRating: data.spdVoltageRating ?? null,
+        spdSurgeCurrentRating: data.spdSurgeCurrentRating ?? null,
+      },
+    });
     setShowEditModal(false);
   };
 
   const handleDelete = async () => {
     await deleteFuse.mutateAsync(fuse.id);
+    setShowEditModal(false);
   };
 
   const handleFuseClick = () => {
@@ -96,10 +108,11 @@ export function FuseNode({ fuse, panelId = '', onNavigateToSubPanel, readOnly = 
     <div className="flex flex-col items-center pt-4">
       {/* Fuse Card */}
       <article
+        id={`fuse-${fuse.id}`}
         ref={setNodeRef}
         className={clsx(
           'relative w-48 card-surface flex flex-col overflow-hidden',
-          readOnly ? 'cursor-pointer' : 'cursor-pointer',
+          'cursor-pointer',
           !fuse.isActive && 'opacity-40',
           isOver && 'ring-2 ring-status-warning',
         )}
@@ -128,7 +141,7 @@ export function FuseNode({ fuse, panelId = '', onNavigateToSubPanel, readOnly = 
                     setShowEditModal(true);
                   }
                 }}
-                aria-label="Fuse settings"
+                aria-label="Breaker settings"
                 className="btn-ghost btn-sm -m-1"
               >
                 <SettingsIcon size={14} />
@@ -154,19 +167,23 @@ export function FuseNode({ fuse, panelId = '', onNavigateToSubPanel, readOnly = 
             )}
           </span>
 
-          {/* Label + StatusChip */}
-          <div className="flex items-baseline justify-between gap-2">
-            <h3 className="text-sm font-medium text-ink line-clamp-2">
-              {fuse.label ?? 'Unnamed'}
-            </h3>
-            {hasDevices && (
-              <StatusChip
-                percent={load.loadPercentage}
-                status={loadStatus}
-                totalKw={load.totalWattage / 1000}
-              />
+          <h3 className="text-sm font-medium text-ink line-clamp-2">
+            {readOnly ? (
+              // Keyboard access; its click bubbles to the card, which jumps.
+              <button type="button" className="rounded text-left hover:underline focus-ring">
+                {fuse.label ?? 'Unnamed'}
+              </button>
+            ) : (
+              fuse.label ?? 'Unnamed'
             )}
-          </div>
+          </h3>
+          {hasDevices && (
+            <StatusChip
+              percent={load.loadPercentage}
+              status={loadStatus}
+              totalKw={load.totalWattage / 1000}
+            />
+          )}
 
           {/* Dominant room dot */}
           {dominantRoom && (
@@ -196,7 +213,7 @@ export function FuseNode({ fuse, panelId = '', onNavigateToSubPanel, readOnly = 
         <LoadBar
           percent={load.loadPercentage}
           status={loadStatus}
-          aria-label={`${fuse.label ?? 'fuse'} load`}
+          aria-label={`${fuse.label ?? 'Breaker'} load`}
         />
       </article>
 

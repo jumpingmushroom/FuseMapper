@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import type { DeviceIcon as DeviceIconType, DeviceCategory } from '@fusemapper/shared';
 import { DEVICE_CATEGORIES, DEVICE_PRESETS } from '@fusemapper/shared';
-import { Modal, Button, Input, Select } from '@/components/ui';
+import { Modal, ModalActions, Button, Input, Select } from '@/components/ui';
 import { useRooms } from '@/hooks';
 
 const ICON_OPTIONS: { value: DeviceIconType; label: string }[] = [
@@ -46,7 +46,8 @@ interface HardwiredDeviceModalProps {
   onClose: () => void;
   onSubmit: (data: HardwiredDeviceFormData) => Promise<void>;
   loading?: boolean;
-  fuseLabel: string;
+  /** What the device is wired to, e.g. `breaker "Kitchen"`. */
+  target: string;
 }
 
 export function HardwiredDeviceModal({
@@ -54,7 +55,7 @@ export function HardwiredDeviceModal({
   onClose,
   onSubmit,
   loading,
-  fuseLabel,
+  target,
 }: HardwiredDeviceModalProps) {
   const { data: rooms } = useRooms();
 
@@ -80,9 +81,9 @@ export function HardwiredDeviceModal({
     }
   }, [open]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    await onSubmit(formData);
+    onSubmit(formData).catch(() => {}); // Modal shows the error
   };
 
   const handlePresetSelect = (presetName: string) => {
@@ -112,12 +113,7 @@ export function HardwiredDeviceModal({
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="bg-orange-50 border border-orange-200 rounded-lg p-3 text-sm text-orange-800">
-          <p className="font-medium">
-            This device will be hardwired directly to: <strong>{fuseLabel}</strong>
-          </p>
-          <p className="text-xs mt-1">
-            Hardwired devices connect through junction boxes without using sockets.
-          </p>
+          This device will be wired directly to {target}, without a socket.
         </div>
 
         {availablePresets.length > 0 && (
@@ -191,14 +187,14 @@ export function HardwiredDeviceModal({
           onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
         />
 
-        <div className="flex justify-end gap-3 pt-4">
+        <ModalActions>
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
           <Button type="submit" loading={loading}>
             Add Device
           </Button>
-        </div>
+        </ModalActions>
       </form>
     </Modal>
   );

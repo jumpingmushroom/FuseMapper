@@ -1,11 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type { Fuse, FuseType, CurveType, SpdClass, CreateFuseInput } from '@fusemapper/shared';
-import { FUSE_TYPES, CURVE_TYPES, COMMON_AMPERAGES, DEFAULT_FUSE_VALUES, SPD_VOLTAGE_RATINGS, SPD_SURGE_CURRENT_RATINGS, SPD_CLASSES } from '@fusemapper/shared';
-import { Modal, Button, Input, Select } from '@/components/ui';
+import { FUSE_TYPES, CURVE_TYPES, COMMON_AMPERAGES, DEFAULT_FUSE_VALUES, SPD_VOLTAGE_RATINGS, SPD_SURGE_CURRENT_RATINGS, SPD_CLASSES, usedSlots, rowStartSlot, findSlotConflict, nextFreeSlot } from '@fusemapper/shared';
+import { Modal, Input, Select } from '@/components/ui';
 import { usePanel } from '@/hooks';
-import { Trash2 } from 'lucide-react';
+import { EntityActions } from './EntityActions';
 
-type FuseFormData = Omit<CreateFuseInput, 'panelId'>;
+export type FuseFormData = Omit<CreateFuseInput, 'panelId'>;
 
 interface FuseModalProps {
   open: boolean;
@@ -16,6 +16,9 @@ interface FuseModalProps {
   deleteLoading?: boolean;
   fuse?: Fuse;
   panelId: string;
+  /** Create mode only: preselect this row (and slot). */
+  initialRowId?: string;
+  initialSlot?: number;
 }
 
 export function FuseModal({
@@ -27,8 +30,12 @@ export function FuseModal({
   deleteLoading,
   fuse,
   panelId,
+  initialRowId,
+  initialSlot,
 }: FuseModalProps) {
   const { data: panel } = usePanel(panelId);
+  const slotRef = useRef<HTMLInputElement>(null);
+  const [slotTouched, setSlotTouched] = useState(false);
   const [formData, setFormData] = useState({
     label: '',
     rowId: undefined as string | undefined,
@@ -52,6 +59,7 @@ export function FuseModal({
   });
 
   useEffect(() => {
+    setSlotTouched(false);
     if (fuse) {
       setFormData({
         label: fuse.label || '',
@@ -77,7 +85,7 @@ export function FuseModal({
     } else {
       setFormData({
         label: '',
-        rowId: undefined,
+        rowId: initialRowId,
         slotNumber: undefined,
         type: DEFAULT_FUSE_VALUES.type as FuseType,
         amperage: DEFAULT_FUSE_VALUES.amperage,
@@ -97,49 +105,84 @@ export function FuseModal({
         circuitLength: undefined,
       });
     }
-  }, [fuse, open]);
+  }, [fuse, open, initialRowId]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const rows = panel?.rows ?? [];
+  const panelFuses = panel?.fuses ?? [];
+  const { poles } = formData;
+  const rangeText = (start: number, count: number) =>
+    count === 1 ? `slot ${start}` : `slots ${start}–${start + count - 1}`;
+
+  const row = rows.find((r) => r.id === formData.rowId);
+  const rowStart = row ? rowStartSlot(rows, row.id) : 1;
+  const rowEnd = rowStart + (row?.maxFuses ?? 0);
+
+  // Until the slot is edited by hand, a new breaker follows the chosen row and poles.
+  const suggestSlot = () => {
+    if (!row) return undefined;
+    const fromClicked = initialSlot && row.id === initialRowId
+      ? nextFreeSlot(panelFuses, initialSlot, rowEnd - initialSlot, poles)
+      : null;
+    return fromClicked ?? nextFreeSlot(panelFuses, rowStart, row.maxFuses, poles) ?? undefined;
+  };
+  const autoSlot = !fuse && !slotTouched;
+  const slotNumber = autoSlot ? suggestSlot() : formData.slotNumber;
+
+  const conflict = slotNumber ? findSlotConflict(panelFuses, slotNumber, poles, fuse?.id) : undefined;
+  const slotError = conflict
+    ? `Overlaps "${conflict.label || 'Unnamed'}" in ${rangeText(conflict.slotNumber!, conflict.poles)}.`
+    : undefined;
+  // Existing overlaps in old data must not stop unrelated edits.
+  const slotChanged = !fuse || slotNumber !== (fuse.slotNumber ?? undefined) || poles !== fuse.poles;
+
+  let slotHint: string | undefined;
+  if (row) {
+    const range = rangeText(rowStart, row.maxFuses);
+    if (slotNumber && (slotNumber < rowStart || slotNumber + poles > rowEnd)) {
+      slotHint = `Outside this row, which holds ${range}.`;
+    } else if (autoSlot && !slotNumber) {
+      slotHint = `This row holds ${range}, but has no ${poles}-slot gap left.`;
+    } else {
+      slotHint = `This row holds ${range}.`;
+    }
+  }
+
+  const hasDetails = !!fuse && !!(
+    fuse.manufacturer || fuse.model || fuse.cableCrossSection ||
+    fuse.circuitLength != null || fuse.deviceUrl || fuse.notes
+  );
+
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const data: FuseFormData = {
+    if (conflict && slotChanged) {
+      slotRef.current?.focus();
+      return;
+    }
+    const isSpd = formData.type === 'SPD';
+    onSubmit({
       // Send null (not undefined) for cleared text fields so the PATCH actually
       // clears them instead of dropping the key and keeping the old value.
       label: formData.label || null,
       rowId: formData.rowId,
-      slotNumber: formData.slotNumber,
+      slotNumber,
       type: formData.type,
-      amperage: formData.type === 'SPD' ? undefined : formData.amperage,
-      curveType: formData.type === 'SPD' ? null : formData.curveType,
-      poles: formData.type === 'SPD' ? 1 : formData.poles,
+      amperage: isSpd ? undefined : formData.amperage,
+      curveType: isSpd ? null : formData.curveType,
+      poles,
       manufacturer: formData.manufacturer || null,
       model: formData.model || null,
       isActive: formData.isActive,
       notes: formData.notes || null,
       deviceUrl: formData.deviceUrl || null,
       // SPD-specific fields
-      spdVoltageRating: formData.type === 'SPD' ? formData.spdVoltageRating : undefined,
-      spdSurgeCurrentRating: formData.type === 'SPD' ? formData.spdSurgeCurrentRating : undefined,
-      spdClass: formData.type === 'SPD' ? formData.spdClass : null,
+      spdVoltageRating: isSpd ? formData.spdVoltageRating : undefined,
+      spdSurgeCurrentRating: isSpd ? formData.spdSurgeCurrentRating : undefined,
+      spdClass: isSpd ? formData.spdClass : null,
       // NEK 400:2022 § 514.5.1 fields
       cableCrossSection: formData.cableCrossSection || null,
       circuitLength: formData.circuitLength,
-    };
-    await onSubmit(data);
+    }).catch(() => {}); // Modal shows the error
   };
-
-  // Get available rows with capacity info
-  const availableRows = panel?.rows?.map(row => {
-    const fuseCount = row.fuses?.length || 0;
-    const isFull = fuseCount >= row.maxFuses;
-    // If editing existing fuse in this row, it has space
-    const hasSpace = !isFull || (fuse?.rowId === row.id);
-    return {
-      ...row,
-      fuseCount,
-      isFull,
-      hasSpace,
-    };
-  }) || [];
 
   return (
     <Modal
@@ -149,39 +192,49 @@ export function FuseModal({
       size="lg"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-3 gap-4">
-          <div className="col-span-2">
-            <Input
-              label="Label"
-              placeholder="Kitchen Lights, Bathroom RCBO, etc."
-              value={formData.label}
-              onChange={(e) => setFormData({ ...formData, label: e.target.value })}
-            />
-          </div>
+        <Input
+          label="Label"
+          placeholder="Kitchen Lights, Bathroom RCBO, etc."
+          value={formData.label}
+          onChange={(e) => setFormData({ ...formData, label: e.target.value })}
+          required={!fuse}
+          maxLength={100}
+        />
+
+        <div className="grid grid-cols-2 gap-4">
+          <Select
+            label="Row"
+            value={formData.rowId ?? ''}
+            onChange={(e) => setFormData({ ...formData, rowId: e.target.value || undefined })}
+            options={[
+              { value: '', label: 'Unassigned' },
+              ...rows.map((r) => {
+                const used = usedSlots(r.fuses ?? []);
+                const isFull = r.id !== fuse?.rowId && used + poles > r.maxFuses;
+                return {
+                  value: r.id,
+                  label: `${r.label || `Row ${r.position + 1}`} (${used}/${r.maxFuses} slots)${isFull ? ' - no room' : ''}`,
+                  disabled: isFull,
+                };
+              }),
+            ]}
+          />
           <Input
+            ref={slotRef}
             label="Slot Number"
             type="number"
             placeholder="1-999"
             min="1"
             max="999"
-            value={formData.slotNumber ?? ''}
-            onChange={(e) => setFormData({ ...formData, slotNumber: e.target.value ? parseInt(e.target.value) : undefined })}
+            value={slotNumber ?? ''}
+            onChange={(e) => {
+              setSlotTouched(true);
+              setFormData({ ...formData, slotNumber: e.target.value ? parseInt(e.target.value) : undefined });
+            }}
+            error={slotError}
+            helperText={slotHint}
           />
         </div>
-
-        <Select
-          label="Assign to Row (optional)"
-          value={formData.rowId ?? ''}
-          onChange={(e) => setFormData({ ...formData, rowId: e.target.value || undefined })}
-          options={[
-            { value: '', label: 'Unassigned' },
-            ...availableRows.map((row) => ({
-              value: row.id,
-              label: `${row.label || `Row ${row.position + 1}`} (${row.fuseCount}/${row.maxFuses} fuses)${!row.hasSpace ? ' - FULL' : ''}`,
-              disabled: !row.hasSpace,
-            })),
-          ]}
-        />
 
         <div className="grid grid-cols-2 gap-4">
           <Select
@@ -211,29 +264,35 @@ export function FuseModal({
           )}
         </div>
 
-        {formData.type === 'SPD' ? (
-          <div className="grid grid-cols-2 gap-4">
-            <Select
-              label="Surge Current Rating"
-              value={formData.spdSurgeCurrentRating ?? ''}
-              onChange={(e) => setFormData({ ...formData, spdSurgeCurrentRating: e.target.value ? parseInt(e.target.value) : undefined })}
-              options={[
-                { value: '', label: 'Select rating' },
-                ...SPD_SURGE_CURRENT_RATINGS.map((r) => ({ value: r, label: `${r}kA` })),
-              ]}
-            />
-            <Select
-              label="SPD Class"
-              value={formData.spdClass || ''}
-              onChange={(e) => setFormData({ ...formData, spdClass: e.target.value as SpdClass || null })}
-              options={[
-                { value: '', label: 'Select class' },
-                ...SPD_CLASSES.map((c) => ({ value: c.value, label: `${c.label} - ${c.description}` })),
-              ]}
-            />
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-2 gap-4">
+          <Select
+            label="Poles"
+            value={poles}
+            onChange={(e) => setFormData({ ...formData, poles: parseInt(e.target.value) })}
+            options={[1, 2, 3, 4].map((p) => ({ value: p, label: `${p}-pole` }))}
+          />
+          {formData.type === 'SPD' ? (
+            <>
+              <Select
+                label="Surge Current Rating"
+                value={formData.spdSurgeCurrentRating ?? ''}
+                onChange={(e) => setFormData({ ...formData, spdSurgeCurrentRating: e.target.value ? parseInt(e.target.value) : undefined })}
+                options={[
+                  { value: '', label: 'Select rating' },
+                  ...SPD_SURGE_CURRENT_RATINGS.map((r) => ({ value: r, label: `${r}kA` })),
+                ]}
+              />
+              <Select
+                label="SPD Class"
+                value={formData.spdClass || ''}
+                onChange={(e) => setFormData({ ...formData, spdClass: e.target.value as SpdClass || null })}
+                options={[
+                  { value: '', label: 'Select class' },
+                  ...SPD_CLASSES.map((c) => ({ value: c.value, label: `${c.label} - ${c.description}` })),
+                ]}
+              />
+            </>
+          ) : (
             <Select
               label="Curve Type"
               value={formData.curveType || ''}
@@ -243,67 +302,7 @@ export function FuseModal({
                 ...CURVE_TYPES.map((c) => ({ value: c.value || '', label: `${c.label} - ${c.description}` })),
               ]}
             />
-            <Select
-              label="Poles"
-              value={formData.poles}
-              onChange={(e) => setFormData({ ...formData, poles: parseInt(e.target.value) })}
-              options={[1, 2, 3, 4].map((p) => ({ value: p, label: `${p}-pole` }))}
-            />
-          </div>
-        )}
-
-        <div className="grid grid-cols-2 gap-4">
-          <Input
-            label="Manufacturer"
-            placeholder="ABB, Schneider, etc."
-            value={formData.manufacturer}
-            onChange={(e) => setFormData({ ...formData, manufacturer: e.target.value })}
-          />
-          <Input
-            label="Model"
-            placeholder="S201-C16, etc."
-            value={formData.model}
-            onChange={(e) => setFormData({ ...formData, model: e.target.value })}
-          />
-        </div>
-
-        <div className="border-t border-gray-200 pt-4 mt-4">
-          <h3 className="text-sm font-medium text-gray-700 mb-3">Cable Specifications (NEK 400 § 514.5.1)</h3>
-          <div className="grid grid-cols-2 gap-4">
-            <Input
-              label="Cable Cross-Section"
-              placeholder="3x1.5mm², 5x2.5mm², etc."
-              value={formData.cableCrossSection}
-              onChange={(e) => setFormData({ ...formData, cableCrossSection: e.target.value })}
-            />
-            <Input
-              label="Circuit Length (meters)"
-              type="number"
-              placeholder="0-9999"
-              min="0"
-              max="9999"
-              value={formData.circuitLength ?? ''}
-              onChange={(e) => setFormData({ ...formData, circuitLength: e.target.value ? parseInt(e.target.value) : undefined })}
-            />
-          </div>
-        </div>
-
-        <Input
-          label="Device URL"
-          placeholder="https://example.com/product"
-          type="url"
-          value={formData.deviceUrl}
-          onChange={(e) => setFormData({ ...formData, deviceUrl: e.target.value })}
-        />
-
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
-          <textarea
-            className="input min-h-[80px]"
-            placeholder="Any additional notes..."
-            value={formData.notes}
-            onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-          />
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -319,30 +318,77 @@ export function FuseModal({
           </label>
         </div>
 
-        <div className="flex justify-between pt-4">
-          {fuse && onDelete ? (
-            <Button
-              type="button"
-              variant="danger"
-              size="sm"
-              onClick={onDelete}
-              loading={deleteLoading}
-              icon={<Trash2 size={16} />}
-            >
-              Delete
-            </Button>
-          ) : (
-            <div />
-          )}
-          <div className="flex gap-3">
-            <Button type="button" variant="secondary" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" loading={loading}>
-              {fuse ? 'Save' : 'Add Breaker'}
-            </Button>
+        <details
+          open={hasDetails}
+          // A closed section would hide an invalid field and block saving with no explanation.
+          onInvalidCapture={(e) => { e.currentTarget.open = true; }}
+        >
+          <summary className="cursor-pointer rounded text-sm font-medium text-gray-700 focus-ring">More details</summary>
+          <div className="space-y-4 pt-4">
+            <div className="grid grid-cols-2 gap-4">
+              <Input
+                label="Manufacturer"
+                placeholder="ABB, Schneider, etc."
+                value={formData.manufacturer}
+                onChange={(e) => setFormData({ ...formData, manufacturer: e.target.value })}
+              />
+              <Input
+                label="Model"
+                placeholder="S201-C16, etc."
+                value={formData.model}
+                onChange={(e) => setFormData({ ...formData, model: e.target.value })}
+              />
+            </div>
+
+            <div className="border-t border-gray-200 pt-4">
+              <h3 className="text-sm font-medium text-gray-700 mb-3">Cable Specifications (NEK 400 § 514.5.1)</h3>
+              <div className="grid grid-cols-2 gap-4">
+                <Input
+                  label="Cable Cross-Section"
+                  placeholder="3x1.5mm², 5x2.5mm², etc."
+                  value={formData.cableCrossSection}
+                  onChange={(e) => setFormData({ ...formData, cableCrossSection: e.target.value })}
+                />
+                <Input
+                  label="Circuit Length (meters)"
+                  type="number"
+                  placeholder="0-9999"
+                  min="0"
+                  max="9999"
+                  value={formData.circuitLength ?? ''}
+                  onChange={(e) => setFormData({ ...formData, circuitLength: e.target.value ? parseInt(e.target.value) : undefined })}
+                />
+              </div>
+            </div>
+
+            <Input
+              label="Device URL"
+              placeholder="https://example.com/product"
+              type="url"
+              value={formData.deviceUrl}
+              onChange={(e) => setFormData({ ...formData, deviceUrl: e.target.value })}
+            />
+
+            <div>
+              <label htmlFor="fuse-notes" className="block text-sm font-medium text-gray-700 mb-1">Notes</label>
+              <textarea
+                id="fuse-notes"
+                className="input min-h-[80px]"
+                placeholder="Any additional notes..."
+                value={formData.notes}
+                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+              />
+            </div>
           </div>
-        </div>
+        </details>
+
+        <EntityActions
+          onClose={onClose}
+          onDelete={fuse && onDelete}
+          deleteLoading={deleteLoading}
+          loading={loading}
+          submitLabel={fuse ? 'Save' : 'Add Breaker'}
+        />
       </form>
     </Modal>
   );

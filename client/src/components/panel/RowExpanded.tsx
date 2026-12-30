@@ -1,41 +1,33 @@
 import type { RowWithFuses } from '@fusemapper/shared';
-import { Edit2, ChevronDown } from 'lucide-react';
+import { renderableSlots, usedSlots } from '@fusemapper/shared';
+import { Edit2, ChevronDown, Plus } from 'lucide-react';
 import { FuseNode } from './FuseNode';
 import { Button } from '@/components/ui';
+import { LoadIssues } from '../ui/LoadIssues';
 
 interface RowExpandedProps {
   row: RowWithFuses;
+  rowLabel: string;
+  startSlot: number;
+  totalKw: number;
+  overloadedCount: number;
+  nearLimitCount: number;
   panelId: string;
   onNavigateToSubPanel?: (subPanelId: string) => void;
   onCollapse: () => void;
   onEdit: () => void;
+  onEmptyClick: (slot: number) => void;
 }
 
-export function RowExpanded({ row, panelId, onNavigateToSubPanel, onCollapse, onEdit }: RowExpandedProps) {
-  const totalCount = row.fuses.length;
-  const spdCount = row.fuses.filter(f => f.type === 'SPD').length;
-  const fuseCount = totalCount - spdCount;
-  const emptySlots = Math.max(0, row.maxFuses - totalCount);
-
-  const countDisplay = () => {
-    const parts: string[] = [];
-    if (fuseCount > 0) {
-      parts.push(`${fuseCount} fuse${fuseCount !== 1 ? 's' : ''}`);
-    }
-    if (spdCount > 0) {
-      parts.push(`${spdCount} SPD${spdCount !== 1 ? 's' : ''}`);
-    }
-    if (parts.length === 0) {
-      return `0/${row.maxFuses} devices`;
-    }
-    return `${parts.join(', ')} (${totalCount}/${row.maxFuses})`;
-  };
-
+export function RowExpanded({
+  row, rowLabel, startSlot, totalKw, overloadedCount, nearLimitCount,
+  panelId, onNavigateToSubPanel, onCollapse, onEdit, onEmptyClick,
+}: RowExpandedProps) {
   return (
-    <div className="mb-6">
+    <div id={`row-${row.id}`} className="mb-6">
       {/* Row Header */}
-      <div className="flex items-center justify-between mb-2 px-2">
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between gap-3 mb-2 px-2">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={onCollapse}
@@ -43,16 +35,18 @@ export function RowExpanded({ row, panelId, onNavigateToSubPanel, onCollapse, on
               if (e.key === 'ArrowLeft') { e.preventDefault(); onCollapse(); }
             }}
             className="text-ink-muted hover:text-ink transition-colors focus-ring"
-            aria-label="Collapse row"
+            aria-label={`Collapse ${rowLabel}`}
           >
             <ChevronDown size={18} />
           </button>
-          <h3 className="text-sm font-semibold text-ink">
-            {row.label || `Row ${row.position + 1}`}
-          </h3>
-          <span className="text-xs text-ink-muted">
-            {countDisplay()}
+          <h2 className="text-sm font-semibold text-ink truncate" title={rowLabel}>
+            {rowLabel}
+          </h2>
+          <span className="mono text-xs text-ink-muted whitespace-nowrap">
+            {usedSlots(row.fuses)} / {row.maxFuses} slots
           </span>
+          <span className="mono text-xs text-ink-muted whitespace-nowrap">{totalKw.toFixed(1)} kW</span>
+          <LoadIssues overloaded={overloadedCount} nearLimit={nearLimitCount} />
         </div>
         <Button
           variant="ghost"
@@ -67,36 +61,30 @@ export function RowExpanded({ row, panelId, onNavigateToSubPanel, onCollapse, on
       {/* Row Container */}
       <div className="card-surface border border-hairline rounded-lg p-4">
         <div className="flex gap-4 flex-wrap">
-          {/* Fuses */}
-          {row.fuses.map((fuse) => (
-            <div key={fuse.id} className="flex-shrink-0">
-              <FuseNode
-                fuse={fuse}
-                panelId={panelId}
-                onNavigateToSubPanel={onNavigateToSubPanel}
-              />
-            </div>
+          {renderableSlots(row.fuses, row.maxFuses, startSlot).map((slot) => (
+            slot.kind === 'fuse' ? (
+              <div key={slot.fuse.id} className="flex-shrink-0">
+                <FuseNode
+                  fuse={slot.fuse}
+                  panelId={panelId}
+                  onNavigateToSubPanel={onNavigateToSubPanel}
+                />
+              </div>
+            ) : (
+              <button
+                key={`empty-${slot.startSlot}`}
+                type="button"
+                onClick={() => onEmptyClick(slot.startSlot)}
+                aria-label={`Add breaker in slot ${slot.startSlot}`}
+                className="flex-shrink-0 mt-4 w-40 h-28 border-2 border-dashed border-hairline rounded-lg flex items-center justify-center gap-1 bg-surface text-xs text-ink-muted hover:border-ink-muted hover:text-ink transition-colors focus-ring"
+              >
+                <Plus size={14} aria-hidden />
+                Slot {slot.startSlot}
+              </button>
+            )
           ))}
-
-          {/* Empty Slots */}
-          {Array.from({ length: emptySlots }).map((_, idx) => (
-            <div
-              key={`empty-${idx}`}
-              className="flex-shrink-0 w-40 h-32 border-2 border-dashed border-hairline rounded-lg flex items-center justify-center bg-surface"
-            >
-              <span className="text-xs text-ink-muted">Empty slot</span>
-            </div>
-          ))}
-
-          {/* No fuses message */}
-          {totalCount === 0 && emptySlots === 0 && (
-            <div className="w-full py-8 text-center text-ink-muted text-sm">
-              No capacity set. Edit row to set maximum fuses.
-            </div>
-          )}
         </div>
       </div>
-
     </div>
   );
 }

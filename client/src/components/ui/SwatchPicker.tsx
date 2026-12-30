@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { ROOM_SWATCHES } from '@fusemapper/shared';
 import clsx from 'clsx';
 
@@ -7,6 +8,8 @@ interface SwatchPickerProps {
 }
 
 export function SwatchPicker({ value, onChange }: SwatchPickerProps) {
+  // Unique per picker: radios sharing a name act as one group across the page.
+  const groupName = useId();
   return (
     <fieldset className="grid grid-cols-6 gap-2">
       <legend className="sr-only">Room color</legend>
@@ -14,7 +17,7 @@ export function SwatchPicker({ value, onChange }: SwatchPickerProps) {
         <label key={swatch} className="relative cursor-pointer focus-within:ring-2 focus-within:ring-rail-mcb rounded">
           <input
             type="radio"
-            name="swatch"
+            name={groupName}
             value={swatch}
             aria-label={swatch}
             checked={value.toUpperCase() === swatch}

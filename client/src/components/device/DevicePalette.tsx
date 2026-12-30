@@ -72,6 +72,7 @@ export function DevicePalette({ panelId }: DevicePaletteProps) {
         <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
         <Input
           placeholder="Search devices..."
+          aria-label="Search devices"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="pl-10"
@@ -115,7 +116,7 @@ export function DevicePalette({ panelId }: DevicePaletteProps) {
                 <span className="text-sm font-medium text-gray-700">
                   {category.label}
                 </span>
-                <span className="flex items-center gap-2 text-gray-400">
+                <span className="flex items-center gap-2 text-gray-500">
                   <span className="text-xs">{category.presets.length}</span>
                   {expandedCategories.has(category.value) ? (
                     <ChevronUp size={16} />

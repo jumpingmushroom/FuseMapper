@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Trash2, Unplug } from 'lucide-react';
 import type { DeviceWithRoom, DeviceIcon as DeviceIconType, DeviceCategory } from '@fusemapper/shared';
 import { DEVICE_CATEGORIES } from '@fusemapper/shared';
-import { Modal, Button, Input, Select } from '@/components/ui';
+import { Modal, ModalActions, Button, Input, Select } from '@/components/ui';
 import { useUpdateDevice, useDeleteDevice, useMoveDevice, useRooms } from '@/hooks';
 
 const ICON_OPTIONS: { value: DeviceIconType; label: string }[] = [
@@ -68,9 +68,10 @@ export function DeviceModal({ open, onClose, device, panelId }: DeviceModalProps
     }
   }, [device, open]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  // mutate, not mutateAsync: the Modal shows a failure, so nothing may reject here.
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    await updateDevice.mutateAsync({
+    updateDevice.mutate({
       id: device.id,
       data: {
         name: formData.name,
@@ -80,22 +81,13 @@ export function DeviceModal({ open, onClose, device, panelId }: DeviceModalProps
         estimatedWattage: formData.estimatedWattage || null,
         notes: formData.notes || null,
       },
-    });
-    onClose();
+    }, { onSuccess: onClose });
   };
 
-  const handleDelete = async () => {
-    await deleteDevice.mutateAsync(device.id);
-    onClose();
-  };
+  const handleDelete = () => deleteDevice.mutate(device.id, { onSuccess: onClose });
 
-  const handleUnassign = async () => {
-    await moveDevice.mutateAsync({
-      id: device.id,
-      data: { socketId: null },
-    });
-    onClose();
-  };
+  const handleUnassign = () =>
+    moveDevice.mutate({ id: device.id, data: { socketId: null } }, { onSuccess: onClose });
 
   return (
     <Modal open={open} onClose={onClose} title="Edit Device">
@@ -153,8 +145,8 @@ export function DeviceModal({ open, onClose, device, panelId }: DeviceModalProps
           />
         </div>
 
-        <div className="flex justify-between pt-4">
-          <div className="flex gap-2">
+        <ModalActions>
+          <div className="mr-auto flex gap-2">
             <Button
               type="button"
               variant="danger"
@@ -178,15 +170,13 @@ export function DeviceModal({ open, onClose, device, panelId }: DeviceModalProps
               </Button>
             )}
           </div>
-          <div className="flex gap-3">
-            <Button type="button" variant="secondary" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" loading={updateDevice.isPending}>
-              Save
-            </Button>
-          </div>
-        </div>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" loading={updateDevice.isPending}>
+            Save
+          </Button>
+        </ModalActions>
       </form>
     </Modal>
   );

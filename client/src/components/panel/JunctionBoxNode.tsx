@@ -21,7 +21,8 @@ export function JunctionBoxNode({ junctionBox, panelId }: JunctionBoxNodeProps) 
   const createDevice = useCreateDeviceOnJunctionBox(panelId);
   const [showEditModal, setShowEditModal] = useState(false);
   const [showHardwiredModal, setShowHardwiredModal] = useState(false);
-  const [isCreating, setIsCreating] = useState(false);
+
+  const name = junctionBox.label || `Junction Box ${junctionBox.sortOrder + 1}`;
 
   const { setNodeRef, isOver } = useDroppable({
     id: `junction-box-${junctionBox.id}`,
@@ -35,21 +36,15 @@ export function JunctionBoxNode({ junctionBox, panelId }: JunctionBoxNodeProps) 
 
   const handleDelete = async () => {
     await deleteJunctionBox.mutateAsync(junctionBox.id);
+    setShowEditModal(false);
   };
 
-  const handleAddSocket = async () => {
-    setIsCreating(true);
-    try {
-      await createSocket.mutateAsync({
-        junctionBoxId: junctionBox.id,
-        data: {
-          roomId: junctionBox.roomId || undefined,
-        },
-      });
-    } finally {
-      setIsCreating(false);
-    }
-  };
+  const handleAddSocket = () => createSocket.mutate({
+    junctionBoxId: junctionBox.id,
+    data: {
+      roomId: junctionBox.roomId || undefined,
+    },
+  });
 
   const handleCreateHardwiredDevice = async (data: any) => {
     await createDevice.mutateAsync({
@@ -66,11 +61,23 @@ export function JunctionBoxNode({ junctionBox, panelId }: JunctionBoxNodeProps) 
     setShowHardwiredModal(false);
   };
 
+  // Mirrors the database: a deleted socket leaves its devices unassigned.
+  const { sockets, devices } = junctionBox;
+  const socketDevices = sockets.reduce((sum, s) => sum + s.devices.length, 0);
+  const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const contents = [
+    devices.length > 0 && count(devices.length, 'device'),
+    sockets.length > 0 && count(sockets.length, 'socket'),
+  ].filter(Boolean).join(' and ');
+  const deleteQuestion = contents
+    ? `Delete this junction box and its ${contents}?${socketDevices > 0 ? ' Devices in the sockets become unassigned.' : ''}`
+    : undefined;
+
   const addMenu = (
     <DropdownMenu.Root>
       <DropdownMenu.Trigger asChild>
         <button
-          disabled={isCreating}
+          disabled={createSocket.isPending}
           className="w-8 h-8 rounded-full border-2 border-dashed border-hairline hover:border-ink-muted
             flex items-center justify-center text-ink-muted hover:text-ink transition-colors
             disabled:opacity-50 disabled:cursor-not-allowed focus-ring"
@@ -88,7 +95,7 @@ export function JunctionBoxNode({ junctionBox, panelId }: JunctionBoxNodeProps) 
         >
           <DropdownMenu.Item
             onClick={handleAddSocket}
-            disabled={isCreating}
+            disabled={createSocket.isPending}
             className="px-4 py-2 text-sm hover:bg-hairline/60 flex items-center gap-2 cursor-pointer outline-none disabled:opacity-50"
           >
             <Plug size={14} />
@@ -134,10 +141,17 @@ export function JunctionBoxNode({ junctionBox, panelId }: JunctionBoxNodeProps) 
                 <div className="flex items-center gap-1">
                   <GitBranch size={12} className="text-ink-muted" />
                   <span className="text-[10px] font-medium text-ink-muted">
-                    {junctionBox.label || `Junction Box ${junctionBox.sortOrder + 1}`}
+                    {name}
                   </span>
                 </div>
-                <Settings size={10} className="text-ink-muted/50" />
+                {/* Its click bubbles to the card, which opens the dialog. */}
+                <button
+                  type="button"
+                  aria-label={`Edit ${name}`}
+                  className="-m-1 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-ink-muted hover:text-ink hover:bg-hairline/60 focus-ring"
+                >
+                  <Settings size={12} />
+                </button>
               </div>
 
               {/* Room badge — dot + name */}
@@ -206,6 +220,7 @@ export function JunctionBoxNode({ junctionBox, panelId }: JunctionBoxNodeProps) 
         onClose={() => setShowEditModal(false)}
         onSubmit={handleUpdate}
         onDelete={handleDelete}
+        deleteQuestion={deleteQuestion}
         loading={updateJunctionBox.isPending}
         deleteLoading={deleteJunctionBox.isPending}
         junctionBox={junctionBox}
@@ -217,7 +232,7 @@ export function JunctionBoxNode({ junctionBox, panelId }: JunctionBoxNodeProps) 
         onClose={() => setShowHardwiredModal(false)}
         onSubmit={handleCreateHardwiredDevice}
         loading={createDevice.isPending}
-        fuseLabel={junctionBox.label || 'Junction Box'}
+        target={`junction box "${name}"`}
       />
     </>
   );

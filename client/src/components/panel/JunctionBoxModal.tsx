@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react';
 import type { JunctionBox, UpdateJunctionBoxInput } from '@fusemapper/shared';
-import { Modal, Button, Input, Select } from '@/components/ui';
+import { Modal, Input, Select } from '@/components/ui';
 import { useRooms } from '@/hooks';
-import { Trash2 } from 'lucide-react';
+import { EntityActions } from './EntityActions';
 
 interface JunctionBoxModalProps {
   open: boolean;
   onClose: () => void;
   onSubmit: (data: UpdateJunctionBoxInput) => Promise<void>;
   onDelete?: () => Promise<void>;
+  deleteQuestion?: string;
   loading?: boolean;
   deleteLoading?: boolean;
   junctionBox?: JunctionBox;
@@ -19,6 +20,7 @@ export function JunctionBoxModal({
   onClose,
   onSubmit,
   onDelete,
+  deleteQuestion,
   loading,
   deleteLoading,
   junctionBox,
@@ -46,14 +48,14 @@ export function JunctionBoxModal({
     }
   }, [junctionBox, open]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const data: UpdateJunctionBoxInput = {
       label: formData.label || null,
       roomId: formData.roomId || null,
       notes: formData.notes || null,
     };
-    await onSubmit(data);
+    onSubmit(data).catch(() => {}); // Modal shows the error
   };
 
   return (
@@ -95,30 +97,14 @@ export function JunctionBoxModal({
           />
         </div>
 
-        <div className="flex justify-between pt-4">
-          {junctionBox && onDelete ? (
-            <Button
-              type="button"
-              variant="danger"
-              size="sm"
-              onClick={onDelete}
-              loading={deleteLoading}
-              icon={<Trash2 size={16} />}
-            >
-              Delete
-            </Button>
-          ) : (
-            <div />
-          )}
-          <div className="flex gap-3">
-            <Button type="button" variant="secondary" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" loading={loading}>
-              {junctionBox ? 'Save' : 'Add Junction Box'}
-            </Button>
-          </div>
-        </div>
+        <EntityActions
+          onClose={onClose}
+          onDelete={junctionBox && onDelete}
+          deleteQuestion={deleteQuestion}
+          deleteLoading={deleteLoading}
+          loading={loading}
+          submitLabel={junctionBox ? 'Save' : 'Add Junction Box'}
+        />
       </form>
     </Modal>
   );

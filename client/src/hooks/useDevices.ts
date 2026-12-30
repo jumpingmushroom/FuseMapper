@@ -5,8 +5,6 @@ import type {
   MoveDeviceInput,
   PanelWithRows,
   DeviceWithRoom,
-  FuseWithSockets,
-  RowWithFuses,
 } from '@fusemapper/shared';
 import { devicesApi } from '@/api';
 import { panelKeys } from './usePanels';
@@ -23,25 +21,23 @@ export const deviceKeys = {
 /** Search for a device by id in a panel detail cache entry. */
 function findDeviceInPanel(panel: PanelWithRows | undefined, deviceId: string): DeviceWithRoom | null {
   if (!panel) return null;
-  for (const row of panel.rows ?? []) {
-    for (const fuse of (row as RowWithFuses).fuses ?? []) {
-      const fs = fuse as FuseWithSockets;
-      for (const hw of fs.hardwiredDevices ?? []) {
-        if (hw.id === deviceId) return hw;
+  // panel.fuses holds every fuse of the panel, in a row or not.
+  for (const fs of panel.fuses ?? []) {
+    for (const hw of fs.hardwiredDevices ?? []) {
+      if (hw.id === deviceId) return hw;
+    }
+    for (const socket of fs.sockets ?? []) {
+      for (const dev of socket.devices ?? []) {
+        if (dev.id === deviceId) return dev;
       }
-      for (const socket of fs.sockets ?? []) {
+    }
+    for (const jb of fs.junctionBoxes ?? []) {
+      for (const dev of jb.devices ?? []) {
+        if (dev.id === deviceId) return dev;
+      }
+      for (const socket of jb.sockets ?? []) {
         for (const dev of socket.devices ?? []) {
           if (dev.id === deviceId) return dev;
-        }
-      }
-      for (const jb of fs.junctionBoxes ?? []) {
-        for (const dev of jb.devices ?? []) {
-          if (dev.id === deviceId) return dev;
-        }
-        for (const socket of jb.sockets ?? []) {
-          for (const dev of socket.devices ?? []) {
-            if (dev.id === deviceId) return dev;
-          }
         }
       }
     }
@@ -130,10 +126,10 @@ export function useMoveDevice(panelId?: string) {
           }),
       });
     },
-    onError: (_err, { id, data }) => {
+    onError: (err, { id, data }) => {
       useLastMutation.getState().record({
         kind: 'error',
-        message: 'Failed to move device',
+        message: `Could not move device: ${err.message}`,
         retry: () =>
           devicesApi.move(id, data).then(() => {
             queryClient.invalidateQueries({ queryKey: deviceKeys.lists() });
@@ -154,7 +150,8 @@ export function useDeleteDevice(panelId?: string) {
       const panel = panelId
         ? queryClient.getQueryData<PanelWithRows>(panelKeys.detail(panelId))
         : undefined;
-      const prev = findDeviceInPanel(panel, id);
+      const prev = findDeviceInPanel(panel, id)
+        ?? queryClient.getQueryData<DeviceWithRoom[]>(deviceKeys.unassigned())?.find(d => d.id === id);
       return { prev };
     },
     onSuccess: (_result, _id, context) => {
@@ -189,18 +186,6 @@ export function useDeleteDevice(panelId?: string) {
             }),
         });
       }
-    },
-    onError: (_err, id) => {
-      useLastMutation.getState().record({
-        kind: 'error',
-        message: 'Failed to delete device',
-        retry: () =>
-          devicesApi.delete(id).then(() => {
-            queryClient.invalidateQueries({ queryKey: deviceKeys.lists() });
-            if (panelId) queryClient.invalidateQueries({ queryKey: panelKeys.detail(panelId) });
-            queryClient.invalidateQueries({ queryKey: panelKeys.lists() });
-          }),
-      });
     },
   });
 }

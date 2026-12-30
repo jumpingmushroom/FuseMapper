@@ -5,6 +5,7 @@ import {
   Home,
   Settings,
   Menu,
+  Search,
   X,
   Zap,
 } from 'lucide-react';
@@ -36,23 +37,38 @@ const navItems = [
   { path: '/settings', icon: Settings, label: 'Settings' },
 ];
 
+function SearchButton({ className }: { className: string }) {
+  return (
+    <button
+      type="button"
+      onClick={() => useCommandPalette.getState().setOpen(true)}
+      aria-keyshortcuts="Control+K Meta+K"
+      className={`flex items-center gap-3 h-10 px-3 rounded border text-sm font-medium transition-colors ${className}`}
+    >
+      <Search size={18} aria-hidden />
+      Search
+      <kbd aria-hidden className="ml-auto font-mono text-xs">Ctrl K</kbd>
+    </button>
+  );
+}
+
 export function AppShell({ children }: AppShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const location = useLocation();
   const bp = useBreakpoint();
 
-  // ⌘K / Ctrl-K on desktop only
   useEffect(() => {
-    if (bp !== 'desktop') return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        useCommandPalette.getState().toggle();
+        const palette = useCommandPalette.getState();
+        // Never stack on another dialog: jumping away would lose what was typed there.
+        if (palette.open || !document.querySelector('[role="dialog"]')) palette.toggle();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [bp]);
+  }, []);
 
   return (
     <div className="min-h-screen flex">
@@ -66,7 +82,7 @@ export function AppShell({ children }: AppShellProps) {
 
       {/* Sidebar — w-14 icon-only rail on tablet, w-60 full on desktop */}
       <aside
-        className={`fixed lg:static inset-y-0 left-0 z-50 bg-slate-chrome-900 text-white border-r border-slate-chrome-700 flex flex-col
+        className={`fixed lg:sticky lg:h-screen inset-y-0 left-0 z-50 bg-slate-chrome-900 text-white border-r border-slate-chrome-700 flex flex-col
           transform transition-transform lg:transform-none
           ${bp === 'tablet' ? 'w-14' : 'w-60'}
           ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
@@ -89,6 +105,10 @@ export function AppShell({ children }: AppShellProps) {
           )}
         </div>
 
+        {bp !== 'tablet' && (
+          <SearchButton className="mx-3 mt-3 border-slate-chrome-700 text-slate-300 hover:text-white hover:bg-slate-chrome-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" />
+        )}
+
         {/* Nav */}
         <nav className="flex-1 py-2">
           {navItems.map((item) => {
@@ -102,6 +122,7 @@ export function AppShell({ children }: AppShellProps) {
                 title={bp === 'tablet' ? item.label : undefined}
                 aria-label={bp === 'tablet' ? item.label : undefined}
                 className={`relative flex items-center h-10 transition-colors
+                  focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white
                   ${bp === 'tablet' ? 'justify-center px-0' : 'gap-3 px-5'}
                   ${isActive
                     ? 'text-white'
@@ -126,12 +147,12 @@ export function AppShell({ children }: AppShellProps) {
 
         {/* Footer — hidden on tablet */}
         {bp !== 'tablet' && (
-          <span className="font-mono text-xs text-slate-500 p-4">v1.0.0</span>
+          <span className="font-mono text-xs text-slate-400 p-4">v1.0.0</span>
         )}
       </aside>
 
       {/* Main content */}
-      <div className="flex-1 flex flex-col min-h-screen">
+      <div className="flex-1 min-w-0 flex flex-col min-h-screen">
         {/* Mobile header */}
         <header className="lg:hidden flex items-center gap-4 px-4 py-3 bg-white border-b border-hairline">
           <button
@@ -145,10 +166,11 @@ export function AppShell({ children }: AppShellProps) {
             <Zap size={18} className="stroke-current text-ink" />
             <span className="text-base font-medium">FuseMapper</span>
           </div>
+          <SearchButton className="ml-auto border-hairline text-ink-muted hover:text-ink hover:bg-gray-100 focus-ring" />
         </header>
 
         {/* Page content */}
-        <main className="flex-1 overflow-auto">
+        <main className="flex-1">
           {children}
         </main>
       </div>

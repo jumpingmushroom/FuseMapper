@@ -45,4 +45,13 @@ describe('DeviceCard compact', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByText('Edit Device')).not.toBeInTheDocument();
   });
+
+  it('opens the edit dialog with Enter but leaves Space to dragging', () => {
+    renderCard();
+    const card = screen.getByRole('button', { name: 'Toaster' });
+    fireEvent.keyDown(card, { key: ' ', code: 'Space' });
+    expect(screen.queryByText('Edit Device')).not.toBeInTheDocument();
+    fireEvent.keyDown(card, { key: 'Enter', code: 'Enter' });
+    expect(screen.getByText('Edit Device')).toBeInTheDocument();
+  });
 });

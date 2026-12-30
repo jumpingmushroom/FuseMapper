@@ -147,7 +147,7 @@ function OpenModal({ onClose, title, children, size = 'md' }: Omit<ModalProps, '
 /** Dialog buttons that stay visible while a long form scrolls. Place last in the Modal's content. */
 export function ModalActions({ children }: { children: ReactNode }) {
   return (
-    <div className="sticky bottom-0 -mx-6 -mb-6 px-6 py-4 bg-white border-t border-gray-200 flex items-center justify-end gap-3">
+    <div className="sticky bottom-0 -mx-6 !-mb-6 px-6 py-4 bg-white border-t border-gray-200 flex items-center justify-end gap-3">
       {children}
     </div>
   );

@@ -17,7 +17,10 @@ export const fusesApi = {
   reorder: (id: string, sortOrder: number) =>
     patch<FuseWithSockets>(`/fuses/${id}/reorder`, { sortOrder }),
 
-  delete: (id: string) => del<void>(`/fuses/${id}`),
+  /** Returns a full snapshot of the deleted fuse, for `restore`. */
+  delete: (id: string) => del<unknown>(`/fuses/${id}`),
+
+  restore: (snapshot: unknown) => post<FuseWithSockets>('/fuses/restore', snapshot),
 
   createSubPanel: (fuseId: string, data: Omit<CreateSubPanelInput, 'fuseId'>) =>
     post<PanelWithRows>(`/fuses/${fuseId}/subpanel`, data),

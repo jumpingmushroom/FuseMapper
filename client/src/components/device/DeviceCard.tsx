@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { useDraggable } from '@dnd-kit/core';
 import { Zap } from 'lucide-react';
 import type { DeviceWithRoom } from '@fusemapper/shared';
 import { DeviceIcon } from './DeviceIcon';
 import { DeviceModal } from './DeviceModal';
+import { useDraggableDevice } from './useDraggableDevice';
 
 interface DeviceCardProps {
   device: DeviceWithRoom;
@@ -16,10 +16,7 @@ interface DeviceCardProps {
 export function DeviceCard({ device, panelId, compact, isDragging: externalDragging, hardwired }: DeviceCardProps) {
   const [showModal, setShowModal] = useState(false);
 
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: `device-${device.id}`,
-    data: { type: 'device', device },
-  });
+  const { dragProps, isDragging } = useDraggableDevice(device, () => setShowModal(true));
 
   const dragging = isDragging || externalDragging;
 
@@ -27,10 +24,8 @@ export function DeviceCard({ device, panelId, compact, isDragging: externalDragg
     return (
       <>
         <div
-          ref={setNodeRef}
-          {...listeners}
-          {...attributes}
-          className={`flex items-center gap-1 text-[10px] text-ink-muted cursor-grab
+          {...dragProps}
+          className={`flex items-center gap-1 text-[10px] text-ink-muted cursor-grab rounded focus-ring
             ${dragging ? 'opacity-50' : ''}
           `}
           onClick={(e) => {
@@ -63,11 +58,9 @@ export function DeviceCard({ device, panelId, compact, isDragging: externalDragg
   return (
     <>
       <div
-        ref={setNodeRef}
-        {...listeners}
-        {...attributes}
+        {...dragProps}
         className={`relative card-surface flex items-center gap-2 p-2
-          cursor-grab transition-colors
+          cursor-grab transition-colors focus-ring
           ${dragging ? 'opacity-50 shadow-lg' : ''}
         `}
         onClick={() => setShowModal(true)}

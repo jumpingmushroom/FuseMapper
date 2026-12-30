@@ -1,6 +1,6 @@
 import type { BreadcrumbSegment } from '@/components/ui/Breadcrumb';
 import type { PanelWithRows } from '@fusemapper/shared';
-import { calculateFuseLoad, statusOf } from '@fusemapper/shared';
+import { calculateFuseLoad, countLoadIssues, maxWattageFor, statusOf } from '@fusemapper/shared';
 import type { LoadStatus } from '@/components/ui/LoadBar';
 import type { PanelHierarchyItem } from '@/api/panels';
 
@@ -21,7 +21,7 @@ export function getChipText(panel: PanelWithRows): string {
     return `FEED ${amp}A`;
   }
   if (kind === 'missing') {
-    return 'MAIN — set';
+    return 'Set main breaker';
   }
   // kind === 'main'
   const amp = panel.mainBreakerAmperage ?? '?';
@@ -53,43 +53,38 @@ export interface PanelLoadSummary {
   maxKw: number;
   loadPercent: number | undefined;
   loadStatus: LoadStatus | undefined;
+  /** Breakers above 100% of rated capacity. */
   overloadedCount: number;
+  /** Breakers at 90–100%. */
+  nearLimitCount: number;
+  /** Breakers at 70–90%. */
   warningCount: number;
+  /** All breakers, including those not assigned to a row. */
+  breakerCount: number;
 }
 
-/** Aggregate load metrics across all rows / fuses of a panel. */
+/** Aggregate load metrics across all breakers of a panel, assigned to a row or not. */
 export function computePanelLoad(panel: PanelWithRows): PanelLoadSummary {
-  const rows = panel.rows ?? [];
+  const fuses = [
+    ...(panel.rows ?? []).flatMap(row => row.fuses),
+    ...(panel.fuses ?? []).filter(f => !f.rowId),
+  ];
+  const issues = countLoadIssues(fuses);
 
-  let totalWattage = 0;
-  let overloadedCount = 0;
-  let warningCount = 0;
-
-  for (const row of rows) {
-    for (const fuse of row.fuses) {
-      const result = calculateFuseLoad(fuse);
-      totalWattage += result.totalWattage;
-      if (result.status === 'danger') overloadedCount++;
-      else if (result.status === 'warning') warningCount++;
-    }
-  }
-
-  // Also include unassigned fuses (panel.fuses without a rowId)
-  const unassigned = (panel as any).fuses?.filter((f: any) => !f.rowId) ?? [];
-  for (const fuse of unassigned) {
-    const result = calculateFuseLoad(fuse);
-    totalWattage += result.totalWattage;
-    if (result.status === 'danger') overloadedCount++;
-    else if (result.status === 'warning') warningCount++;
-  }
-
-  const totalKw = totalWattage / 1000;
-  const maxAmp = panel.mainBreakerAmperage ?? panel.feedAmperage ?? 0;
-  const maxKw = (maxAmp * 230) / 1000;
+  const totalKw = fuses.reduce((sum, f) => sum + calculateFuseLoad(f).totalWattage, 0) / 1000;
+  const maxKw = (panel.mainBreakerAmperage != null
+    ? maxWattageFor(panel.mainBreakerAmperage, panel.mainBreakerPoles)
+    : maxWattageFor(panel.feedAmperage, panel.parentFuse?.poles ?? 1)) / 1000;
   const loadPercent = maxKw > 0 ? (totalKw / maxKw) * 100 : undefined;
 
-  const loadStatus: LoadStatus | undefined =
-    loadPercent != null ? statusOf(loadPercent) : undefined;
-
-  return { totalKw, maxKw, loadPercent, loadStatus, overloadedCount, warningCount };
+  return {
+    totalKw,
+    maxKw,
+    loadPercent,
+    loadStatus: loadPercent != null ? statusOf(loadPercent) : undefined,
+    overloadedCount: issues.overloaded,
+    nearLimitCount: issues.nearLimit,
+    warningCount: issues.warning,
+    breakerCount: fuses.length,
+  };
 }

@@ -1,5 +1,4 @@
 export * from './PanelTree';
-export * from './MainBreakerNode';
 export * from './RowNode';
 export * from './RowModal';
 export * from './FuseNode';

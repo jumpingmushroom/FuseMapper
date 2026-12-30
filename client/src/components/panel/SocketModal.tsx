@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react';
 import type { Socket, UpdateSocketInput } from '@fusemapper/shared';
-import { Modal, Button, Input, Select } from '@/components/ui';
+import { Modal, Input, Select } from '@/components/ui';
 import { useRooms } from '@/hooks';
-import { Trash2 } from 'lucide-react';
+import { EntityActions } from './EntityActions';
 
 interface SocketModalProps {
   open: boolean;
   onClose: () => void;
   onSubmit: (data: UpdateSocketInput) => Promise<void>;
   onDelete?: () => Promise<void>;
+  deleteQuestion?: string;
   loading?: boolean;
   deleteLoading?: boolean;
   socket?: Socket;
@@ -19,6 +20,7 @@ export function SocketModal({
   onClose,
   onSubmit,
   onDelete,
+  deleteQuestion,
   loading,
   deleteLoading,
   socket,
@@ -46,14 +48,14 @@ export function SocketModal({
     }
   }, [socket, open]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const data: UpdateSocketInput = {
       label: formData.label || null,
       roomId: formData.roomId || null,
       notes: formData.notes || null,
     };
-    await onSubmit(data);
+    onSubmit(data).catch(() => {}); // Modal shows the error
   };
 
   return (
@@ -95,30 +97,14 @@ export function SocketModal({
           />
         </div>
 
-        <div className="flex justify-between pt-4">
-          {socket && onDelete ? (
-            <Button
-              type="button"
-              variant="danger"
-              size="sm"
-              onClick={onDelete}
-              loading={deleteLoading}
-              icon={<Trash2 size={16} />}
-            >
-              Delete
-            </Button>
-          ) : (
-            <div />
-          )}
-          <div className="flex gap-3">
-            <Button type="button" variant="secondary" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" loading={loading}>
-              {socket ? 'Save' : 'Add Socket'}
-            </Button>
-          </div>
-        </div>
+        <EntityActions
+          onClose={onClose}
+          onDelete={socket && onDelete}
+          deleteQuestion={deleteQuestion}
+          deleteLoading={deleteLoading}
+          loading={loading}
+          submitLabel={socket ? 'Save' : 'Add Socket'}
+        />
       </form>
     </Modal>
   );

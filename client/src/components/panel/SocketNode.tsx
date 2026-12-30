@@ -17,6 +17,8 @@ export function SocketNode({ socket, panelId }: SocketNodeProps) {
   const deleteSocket = useDeleteSocket(panelId);
   const [showEditModal, setShowEditModal] = useState(false);
 
+  const name = socket.label || `Socket ${socket.sortOrder + 1}`;
+
   const { setNodeRef, isOver } = useDroppable({
     id: `socket-${socket.id}`,
     data: { type: 'socket', socketId: socket.id },
@@ -29,7 +31,13 @@ export function SocketNode({ socket, panelId }: SocketNodeProps) {
 
   const handleDelete = async () => {
     await deleteSocket.mutateAsync(socket.id);
+    setShowEditModal(false);
   };
+
+  const deviceCount = socket.devices.length;
+  const deleteQuestion = deviceCount > 0
+    ? `Delete this socket? Its ${deviceCount === 1 ? 'device becomes' : `${deviceCount} devices become`} unassigned.`
+    : undefined;
 
   // Separate hardwired and regular devices
   const regularDevices = socket.devices.filter(d => !d.isHardwired);
@@ -45,7 +53,10 @@ export function SocketNode({ socket, panelId }: SocketNodeProps) {
             ${isOver ? 'ring-2 ring-status-warning border-status-warning' : 'hover:border-ink-muted'}
           `}
           style={{ width: '150px', minHeight: '60px' }}
-          onClick={() => setShowEditModal(true)}
+          onClick={(e) => {
+            // React bubbles clicks from a nested device dialog's portal up to here.
+            if (e.currentTarget.contains(e.target as Node)) setShowEditModal(true);
+          }}
         >
           {/* Room color left-edge strip */}
           {socket.room && (
@@ -62,10 +73,17 @@ export function SocketNode({ socket, panelId }: SocketNodeProps) {
               <div className="flex items-center gap-1">
                 <Plug size={12} className="text-ink-muted" />
                 <span className="text-[10px] font-medium text-ink-muted">
-                  {socket.label || `Socket ${socket.sortOrder + 1}`}
+                  {name}
                 </span>
               </div>
-              <Settings size={10} className="text-ink-muted/50" />
+              {/* Its click bubbles to the card, which opens the dialog. */}
+              <button
+                type="button"
+                aria-label={`Edit ${name}`}
+                className="-m-1 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded text-ink-muted hover:text-ink hover:bg-hairline/60 focus-ring"
+              >
+                <Settings size={12} />
+              </button>
             </div>
 
             {/* Room badge — dot + name */}
@@ -109,6 +127,7 @@ export function SocketNode({ socket, panelId }: SocketNodeProps) {
         onClose={() => setShowEditModal(false)}
         onSubmit={handleUpdate}
         onDelete={handleDelete}
+        deleteQuestion={deleteQuestion}
         loading={updateSocket.isPending}
         deleteLoading={deleteSocket.isPending}
         socket={socket}

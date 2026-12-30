@@ -48,6 +48,8 @@ export function useDeleteJunctionBox(panelId: string) {
   return useMutation({
     mutationFn: (id: string) => junctionBoxesApi.delete(id),
     onSuccess: () => {
+      // Devices in a deleted socket become unassigned.
+      queryClient.invalidateQueries({ queryKey: ['devices'] });
       queryClient.invalidateQueries({ queryKey: panelKeys.detail(panelId) });
       queryClient.invalidateQueries({ queryKey: panelKeys.lists() });
     },

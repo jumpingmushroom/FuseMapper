@@ -11,6 +11,7 @@ export function useCreateRow(panelId: string) {
       rowsApi.create(panelId, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: panelKeys.detail(panelId) });
+      queryClient.invalidateQueries({ queryKey: panelKeys.lists() });
     },
   });
 }
@@ -23,6 +24,7 @@ export function useUpdateRow(panelId: string) {
       rowsApi.update(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: panelKeys.detail(panelId) });
+      queryClient.invalidateQueries({ queryKey: panelKeys.lists() });
     },
   });
 }
@@ -35,6 +37,7 @@ export function useReorderRow(panelId: string) {
       rowsApi.reorder(id, data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: panelKeys.detail(panelId) });
+      queryClient.invalidateQueries({ queryKey: panelKeys.lists() });
     },
   });
 }
@@ -46,6 +49,7 @@ export function useDeleteRow(panelId: string) {
     mutationFn: (id: string) => rowsApi.delete(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: panelKeys.detail(panelId) });
+      queryClient.invalidateQueries({ queryKey: panelKeys.lists() });
     },
   });
 }

@@ -6,6 +6,7 @@ import clsx from 'clsx';
 export function UndoToast() {
   const pending = useLastMutation(s => s.pending);
   const clear = useLastMutation(s => s.clear);
+  const record = useLastMutation(s => s.record);
 
   useEffect(() => {
     if (!pending) return;
@@ -16,13 +17,23 @@ export function UndoToast() {
 
   if (!pending) return null;
 
+  // Clear first, so a second click cannot run it twice and a newer toast survives.
+  const run = async (action: () => void | Promise<void>) => {
+    clear();
+    try {
+      await action();
+    } catch (e) {
+      record({ kind: 'error', message: e instanceof Error ? e.message : 'Something went wrong', retry: action });
+    }
+  };
+
   return (
     <div
       role="status"
       className={clsx(
         'fixed bottom-6 left-1/2 -translate-x-1/2 z-50 card-surface shadow-md',
         'px-4 py-3 min-w-[320px] flex items-center gap-4 transition-transform',
-        pending.kind === 'error' && 'border-status-danger/40 bg-status-danger/5',
+        pending.kind === 'error' && 'border-status-danger/40 bg-red-50',
       )}
     >
       <span className="text-sm text-ink flex-1">{pending.message}</span>
@@ -30,7 +41,7 @@ export function UndoToast() {
         <button
           type="button"
           className="btn-secondary btn-sm"
-          onClick={async () => { await pending.undo!(); clear(); }}
+          onClick={() => run(pending.undo!)}
         >
           Undo
         </button>
@@ -38,7 +49,7 @@ export function UndoToast() {
         <button
           type="button"
           className="btn-primary btn-sm"
-          onClick={async () => { await pending.retry!(); clear(); }}
+          onClick={() => run(pending.retry!)}
         >
           Retry
         </button>

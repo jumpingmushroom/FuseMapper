@@ -12,6 +12,8 @@ export interface StripFuse extends SlotFuse {
 
 interface DinRailStripProps {
   capacity: number;
+  /** First slot number this row covers. */
+  startSlot: number;
   fuses: StripFuse[];
   onPillClick?: (fuseId: string) => void;
   onEmptyClick?: (slot: number) => void;
@@ -26,8 +28,8 @@ const railByType: Record<StripFuse['type'], RailColor> = {
   DIN_DEVICE: 'rail-mcb',
 };
 
-export function DinRailStrip({ capacity, fuses, onPillClick, onEmptyClick }: DinRailStripProps) {
-  const slots = renderableSlots(fuses, capacity);
+export function DinRailStrip({ capacity, startSlot, fuses, onPillClick, onEmptyClick }: DinRailStripProps) {
+  const slots = renderableSlots(fuses, capacity, startSlot);
   return (
     <div className="flex items-stretch w-full" role="group" aria-label="DIN rail">
       {slots.map((slot, i) => (

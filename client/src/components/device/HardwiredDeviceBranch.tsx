@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { useDraggable } from '@dnd-kit/core';
 import { Zap } from 'lucide-react';
 import type { DeviceWithRoom } from '@fusemapper/shared';
 import { DeviceIcon } from './DeviceIcon';
 import { DeviceModal } from './DeviceModal';
+import { useDraggableDevice } from './useDraggableDevice';
 
 interface HardwiredDeviceBranchProps {
   devices: DeviceWithRoom[];
@@ -35,19 +35,14 @@ interface HardwiredDeviceCardProps {
 function HardwiredDeviceCard({ device, panelId }: HardwiredDeviceCardProps) {
   const [showModal, setShowModal] = useState(false);
 
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: `device-${device.id}`,
-    data: { type: 'device', device },
-  });
+  const { dragProps, isDragging } = useDraggableDevice(device, () => setShowModal(true));
 
   return (
     <>
       <div
-        ref={setNodeRef}
-        {...listeners}
-        {...attributes}
+        {...dragProps}
         className={`relative card-surface flex items-center gap-1.5 px-2 py-1.5
-          cursor-grab transition-colors
+          cursor-grab transition-colors focus-ring
           ${isDragging ? 'opacity-50 shadow-lg' : ''}
         `}
         onClick={(e) => {

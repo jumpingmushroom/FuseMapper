@@ -18,33 +18,13 @@ export function SocketChain({ fuse, panelId }: SocketChainProps) {
   const createJunctionBox = useCreateJunctionBox(panelId);
   const createSubPanel = useCreateSubPanel(panelId);
   const createDevice = useCreateDevice(panelId);
-  const [isCreating, setIsCreating] = useState(false);
+  const isCreating = createSocket.isPending || createJunctionBox.isPending;
   const [showSubPanelModal, setShowSubPanelModal] = useState(false);
   const [showHardwiredModal, setShowHardwiredModal] = useState(false);
 
-  const handleAddSocket = async () => {
-    setIsCreating(true);
-    try {
-      await createSocket.mutateAsync({
-        fuseId: fuse.id,
-        data: {},
-      });
-    } finally {
-      setIsCreating(false);
-    }
-  };
+  const handleAddSocket = () => createSocket.mutate({ fuseId: fuse.id, data: {} });
 
-  const handleAddJunctionBox = async () => {
-    setIsCreating(true);
-    try {
-      await createJunctionBox.mutateAsync({
-        fuseId: fuse.id,
-        data: {},
-      });
-    } finally {
-      setIsCreating(false);
-    }
-  };
+  const handleAddJunctionBox = () => createJunctionBox.mutate({ fuseId: fuse.id, data: {} });
 
   const handleCreateSubPanel = async (data: { name: string; feedAmperage: number; location?: string }) => {
     await createSubPanel.mutateAsync({
@@ -78,8 +58,8 @@ export function SocketChain({ fuse, panelId }: SocketChainProps) {
           className="w-8 h-8 rounded-full border-2 border-dashed border-hairline hover:border-ink-muted
             flex items-center justify-center text-ink-muted hover:text-ink transition-colors
             disabled:opacity-50 disabled:cursor-not-allowed focus-ring"
-          aria-label="Add socket or sub-panel"
-          title="Add socket or sub-panel"
+          aria-label="Add load"
+          title="Add load"
         >
           <Plus size={16} />
         </button>
@@ -134,21 +114,13 @@ export function SocketChain({ fuse, panelId }: SocketChainProps) {
         </div>
       )}
 
-      {!isSPD && fuse.sockets.map((socket, index) => (
+      {!isSPD && fuse.sockets.map((socket) => (
         <div key={socket.id} className="flex flex-col items-center">
           {/* Vertical connector */}
           <div className="w-0.5 h-4 bg-hairline" />
 
           {/* Socket Node */}
           <SocketNode socket={socket} panelId={panelId} />
-
-          {/* Show "add socket" or options after last socket */}
-          {index === fuse.sockets.length - 1 && !hasSubPanel && (
-            <div className="flex flex-col items-center">
-              <div className="w-0.5 h-4 bg-hairline" />
-              {addDropdown}
-            </div>
-          )}
         </div>
       ))}
 
@@ -163,12 +135,13 @@ export function SocketChain({ fuse, panelId }: SocketChainProps) {
         </div>
       ))}
 
-      {/* Add first socket button when chain is empty */}
-      {!isSPD && fuse.sockets.length === 0 && (fuse.junctionBoxes?.length === 0 || !fuse.junctionBoxes) && !hasSubPanel && (
+      {!isSPD && !hasSubPanel && (
         <div className="flex flex-col items-center">
           <div className="w-0.5 h-4 bg-hairline" />
           {addDropdown}
-          <span className="text-[10px] text-ink-muted mt-1">Add load</span>
+          {fuse.sockets.length === 0 && !fuse.junctionBoxes?.length && (
+            <span className="text-[10px] text-ink-muted mt-1">Add load</span>
+          )}
         </div>
       )}
 
@@ -187,7 +160,7 @@ export function SocketChain({ fuse, panelId }: SocketChainProps) {
         onClose={() => setShowHardwiredModal(false)}
         onSubmit={handleCreateHardwiredDevice}
         loading={createDevice.isPending}
-        fuseLabel={fuse.label || 'Unlabeled'}
+        target={fuse.label ? `breaker "${fuse.label}"` : 'this breaker'}
       />
     </div>
   );

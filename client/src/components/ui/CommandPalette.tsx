@@ -1,218 +1,148 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, Search } from 'lucide-react';
 import clsx from 'clsx';
 import { useCommandPalette } from '@/hooks/useCommandPalette';
 import { usePanels } from '@/hooks/usePanels';
 import { useRooms } from '@/hooks/useRooms';
 import { useCreateDevice } from '@/hooks/useDevices';
 import { useExpandedRow } from '@/stores/expandedRow';
+import { useLastMutation } from '@/stores/lastMutation';
 import { InsertFlow, type InsertFlowResult } from './InsertFlow';
+import { searchJump, type JumpHit } from './jumpSearch';
+import { LoadError } from './LoadError';
+import { Modal } from './Modal';
+import { PickList } from './PickList';
 import type { PanelWithRows } from '@fusemapper/shared';
 
 interface CommandPaletteProps {
   currentPanel: PanelWithRows | null;
 }
 
-type Mode = 'insert' | 'jump';
-
-interface JumpHit {
-  kind: 'panel' | 'fuse' | 'room';
-  id: string;
-  label: string;
-  sub?: string;
-  panelId?: string;
-  rowId?: string | null;
+/** Scrolls to the first of these ids that exists, waiting for the target page to load. */
+function revealWhenReady(ids: string[], triesLeft = 30) {
+  setTimeout(() => {
+    const target = ids.map(id => document.getElementById(id)).find(Boolean);
+    if (target) target.scrollIntoView({ block: 'center' });
+    else if (triesLeft > 0) revealWhenReady(ids, triesLeft - 1);
+  }, 100);
 }
 
 export function CommandPalette({ currentPanel }: CommandPaletteProps) {
   const open = useCommandPalette(s => s.open);
+  return open ? <OpenPalette currentPanel={currentPanel} /> : null;
+}
+
+function OpenPalette({ currentPanel }: CommandPaletteProps) {
   const close = useCommandPalette(s => s.close);
-  const [mode, setMode] = useState<Mode>('insert');
-  const [jumpQuery, setJumpQuery] = useState('');
-  const overlayRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const previouslyFocused = useRef<HTMLElement | null>(null);
+  const [mode, setMode] = useState<'search' | 'insert'>('search');
+  const [pickedPanelId, setPickedPanelId] = useState<string | null>(null);
 
   const navigate = useNavigate();
   const expand = useExpandedRow(s => s.expand);
-  const { data: panels = [] } = usePanels();
-  const { data: rooms = [] } = useRooms();
-  const createDevice = useCreateDevice(currentPanel?.id);
+  const panelsQuery = usePanels();
+  const roomsQuery = useRooms();
+  // Cast: server list API returns panels with rows at runtime
+  const panels = panelsQuery.data as unknown as PanelWithRows[] | undefined;
+  const rooms = roomsQuery.data;
 
-  // Reset state when closed
-  useEffect(() => {
-    if (!open) {
-      setMode('insert');
-      setJumpQuery('');
-    }
-  }, [open]);
+  const insertPanel = currentPanel ?? panels?.find(p => p.id === pickedPanelId);
+  const createDevice = useCreateDevice(insertPanel?.id);
 
-  // Close on Escape and keep Tab focus trapped inside the dialog (Tab moves
-  // focus normally; switch modes with the Insert / Jump buttons).
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') { e.preventDefault(); close(); return; }
-      if (e.key === 'Tab' && dialogRef.current) {
-        const focusables = Array.from(
-          dialogRef.current.querySelectorAll<HTMLElement>(
-            'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-          )
-        ).filter(el => !el.hasAttribute('disabled'));
-        if (focusables.length === 0) return;
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        const active = document.activeElement;
-        if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); }
-        else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [open, close]);
-
-  // Save/restore focus around the palette lifecycle.
-  useEffect(() => {
-    if (open) {
-      previouslyFocused.current = document.activeElement as HTMLElement | null;
-    } else {
-      previouslyFocused.current?.focus?.();
-    }
-  }, [open]);
-
-  const handleInsertComplete = useCallback(async (result: InsertFlowResult) => {
-    await createDevice.mutateAsync({
-      fuseId: result.fuseId,
-      name: result.preset.name,
-      icon: result.preset.icon,
-      category: result.preset.category,
-      estimatedWattage: result.preset.estimatedWattage,
-    });
+  const goToBreaker = (panelId: string, fuseId: string, rowId?: string | null) => {
+    if (rowId) expand(rowId);
+    if (panelId !== currentPanel?.id) navigate(`/panels/${panelId}`);
+    revealWhenReady([`fuse-${fuseId}`, `row-${rowId}`]);
     close();
-  }, [createDevice, close]);
+  };
 
-  // Build jump hits
-  const jumpHits: JumpHit[] = [];
-  const q = jumpQuery.toLowerCase();
-  if (q) {
-    for (const panel of panels) {
-      if (panel.name.toLowerCase().includes(q) || (panel.location ?? '').toLowerCase().includes(q)) {
-        jumpHits.push({ kind: 'panel', id: panel.id, label: panel.name, sub: panel.location ?? undefined });
-      }
-      for (const fuse of panel.fuses ?? []) {
-        if ((fuse.label ?? '').toLowerCase().includes(q)) {
-          jumpHits.push({ kind: 'fuse', id: fuse.id, label: fuse.label ?? `Circuit ${fuse.slotNumber}`, sub: panel.name, panelId: panel.id, rowId: fuse.rowId });
-        }
-      }
-      if (jumpHits.length >= 20) break;
+  const handleJump = (hit: JumpHit) => {
+    if (hit.panelId && hit.fuseId) {
+      goToBreaker(hit.panelId, hit.fuseId, hit.rowId);
+      return;
     }
-    for (const room of rooms) {
-      if (room.name.toLowerCase().includes(q) || (room.code ?? '').toLowerCase().includes(q)) {
-        jumpHits.push({ kind: 'room', id: room.id, label: room.name, sub: room.code ?? undefined });
-      }
-      if (jumpHits.length >= 20) break;
-    }
-  }
-
-  const handleJumpHit = (hit: JumpHit) => {
-    if (hit.kind === 'panel') {
-      navigate(`/panels/${hit.id}`);
-    } else if (hit.kind === 'fuse' && hit.panelId) {
+    if (hit.roomId) {
+      navigate('/rooms', { state: { roomId: hit.roomId } });
+      revealWhenReady([`room-${hit.roomId}`]);
+    } else {
       navigate(`/panels/${hit.panelId}`);
-      if (hit.rowId) expand(hit.rowId);
-    } else if (hit.kind === 'room') {
-      navigate('/rooms');
     }
     close();
   };
 
-  if (!open) return null;
+  const handleInsert = ({ preset, fuseId, breakerName, rowId }: InsertFlowResult) => {
+    if (createDevice.isPending) return;
+    createDevice.mutate(
+      {
+        fuseId,
+        name: preset.name,
+        icon: preset.icon,
+        category: preset.category,
+        estimatedWattage: preset.estimatedWattage,
+      },
+      {
+        onSuccess: () => {
+          useLastMutation.getState().record({ kind: 'success', message: `Added ${preset.name} to "${breakerName}"` });
+          goToBreaker(insertPanel!.id, fuseId, rowId);
+        },
+      },
+    );
+  };
+
+  const renderBody = () => {
+    if (mode === 'insert' && insertPanel) {
+      return <InsertFlow panel={insertPanel} onComplete={handleInsert} onCancel={close} />;
+    }
+    if (panelsQuery.isLoading || roomsQuery.isLoading) {
+      return <p role="status" className="text-sm text-ink-muted py-4 text-center">Loading…</p>;
+    }
+    if (!panels || !rooms) {
+      return <LoadError onRetry={() => { panelsQuery.refetch(); roomsQuery.refetch(); }} />;
+    }
+    if (mode === 'insert') {
+      return (
+        <PickList
+          key="panel"
+          label="Choose a panel to add the device to"
+          search={q => panels
+            .filter(p => p.name.toLowerCase().includes(q.trim().toLowerCase()))
+            .map(p => ({ id: p.id, label: p.name, detail: p.location ?? undefined }))}
+          onPick={panel => setPickedPanelId(panel.id)}
+          emptyText={q => (q ? `No panels match "${q}"` : 'Create a panel before adding devices.')}
+        />
+      );
+    }
+    return (
+      <PickList
+        key="search"
+        label="Search panels, breakers, devices and rooms"
+        search={q => searchJump(panels, rooms, q)}
+        onPick={handleJump}
+        emptyText={q => (q.trim() ? `No results for "${q}"` : 'Type to search.')}
+      />
+    );
+  };
+
+  const tab = (value: typeof mode, label: string) => (
+    <button
+      type="button"
+      aria-pressed={mode === value}
+      className={clsx('btn-sm', mode === value ? 'btn-primary' : 'btn-ghost')}
+      onClick={() => setMode(value)}
+    >
+      {label}
+    </button>
+  );
 
   return (
-    <div
-      ref={overlayRef}
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh] bg-black/40"
-      onClick={e => { if (e.target === overlayRef.current) close(); }}
-    >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Command palette"
-        className="card-surface w-full max-w-lg mx-4 shadow-xl flex flex-col overflow-hidden"
-        style={{ maxHeight: '70vh' }}
-      >
-        {/* Header */}
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-hairline">
-          <div className="flex gap-1">
-            <button
-              type="button"
-              className={clsx('btn-sm px-3 rounded', mode === 'insert' ? 'btn-primary' : 'btn-ghost')}
-              onClick={() => setMode('insert')}
-            >
-              Insert
-            </button>
-            <button
-              type="button"
-              className={clsx('btn-sm px-3 rounded', mode === 'jump' ? 'btn-primary' : 'btn-ghost')}
-              onClick={() => setMode('jump')}
-            >
-              Jump
-            </button>
-          </div>
-          <span className="text-xs text-ink-muted ml-auto">Insert / Jump</span>
-          <button type="button" aria-label="Close dialog" className="btn-ghost btn-sm" onClick={close}>
-            <X size={14} />
-          </button>
+    <Modal open onClose={close} title="Search or add a device" size="lg">
+      {/* Filter text isn't data worth guarding, so keep it from Modal's discard check. */}
+      <div className="flex flex-col gap-4" onChange={e => e.stopPropagation()}>
+        <div className="flex gap-1">
+          {tab('search', 'Search')}
+          {tab('insert', 'Add device')}
         </div>
-
-        {/* Body */}
-        <div className="flex-1 overflow-y-auto px-4 py-3">
-          {mode === 'insert' ? (
-            currentPanel === null ? (
-              <p className="text-sm text-ink-muted py-4 text-center">Open a panel to insert devices.</p>
-            ) : (
-              <InsertFlow panel={currentPanel} onComplete={handleInsertComplete} onCancel={close} />
-            )
-          ) : (
-            <div className="flex flex-col gap-2">
-              <div className="flex items-center gap-2 input px-3 py-2">
-                <Search size={14} className="text-ink-muted shrink-0" />
-                <input
-                  autoFocus
-                  className="flex-1 bg-transparent outline-none text-sm"
-                  placeholder="Search panels, circuits, rooms…"
-                  value={jumpQuery}
-                  onChange={e => setJumpQuery(e.target.value)}
-                />
-              </div>
-              {jumpQuery && (
-                <div className="flex flex-col gap-0.5 mt-1">
-                  {jumpHits.map(hit => (
-                    <button
-                      key={`${hit.kind}-${hit.id}`}
-                      type="button"
-                      className="flex items-center gap-3 px-3 py-2 rounded text-left hover:bg-surface-hover focus-ring"
-                      onClick={() => handleJumpHit(hit)}
-                    >
-                      <span className="text-xs text-ink-muted uppercase w-12 shrink-0">{hit.kind}</span>
-                      <span className="text-sm text-ink">{hit.label}</span>
-                      {hit.sub && <span className="text-xs text-ink-muted ml-auto truncate max-w-32">{hit.sub}</span>}
-                    </button>
-                  ))}
-                  {jumpHits.length === 0 && (
-                    <p className="text-sm text-ink-muted py-4 text-center">No results for "{jumpQuery}"</p>
-                  )}
-                </div>
-              )}
-              {!jumpQuery && (
-                <p className="text-sm text-ink-muted py-4 text-center">Type to search…</p>
-              )}
-            </div>
-          )}
-        </div>
+        {renderBody()}
       </div>
-    </div>
+    </Modal>
   );
 }

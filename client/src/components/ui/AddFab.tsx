@@ -4,6 +4,7 @@ import { Plus, X } from 'lucide-react';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { usePanel } from '@/hooks/usePanels';
 import { useCreateDevice } from '@/hooks/useDevices';
+import { useLastMutation } from '@/stores/lastMutation';
 import { InsertFlow, type InsertFlowResult } from './InsertFlow';
 import type { PanelWithRows } from '@fusemapper/shared';
 
@@ -30,15 +31,23 @@ function AddFabInner({ panelId }: { panelId: string }) {
   const { data: panel } = usePanel(panelId);
   const createDevice = useCreateDevice(panelId);
 
-  const handleComplete = async (result: InsertFlowResult) => {
-    await createDevice.mutateAsync({
+  const handleComplete = (result: InsertFlowResult) => {
+    if (createDevice.isPending) return;
+    createDevice.mutate({
       fuseId: result.fuseId,
       name: result.preset.name,
       icon: result.preset.icon,
       category: result.preset.category,
       estimatedWattage: result.preset.estimatedWattage,
+    }, {
+      onSuccess: () => {
+        useLastMutation.getState().record({
+          kind: 'success',
+          message: `Added ${result.preset.name} to "${result.breakerName}"`,
+        });
+        setOpen(false);
+      },
     });
-    setOpen(false);
   };
 
   if (!panel) return null;

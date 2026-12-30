@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Download, Upload, FileJson, AlertCircle, CheckCircle } from 'lucide-react';
 import { exportApi } from '@/api';
 import { Button, Card, CardBody, CardHeader } from '@/components/ui';
@@ -6,7 +7,19 @@ import { PageHeader } from '@/components/layout/PageHeader';
 import { MigrationCard } from '@/components/settings/MigrationCard';
 import type { ImportResult } from '@fusemapper/shared';
 
+const failedImport = (message: string): ImportResult => ({
+  success: false,
+  panelsImported: 0,
+  fusesImported: 0,
+  socketsImported: 0,
+  devicesImported: 0,
+  roomsImported: 0,
+  errors: [message],
+});
+
 export function SettingsPage() {
+  const queryClient = useQueryClient();
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
@@ -37,7 +50,8 @@ export function SettingsPage() {
   };
 
   const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
 
     setImporting(true);
@@ -45,24 +59,28 @@ export function SettingsPage() {
 
     try {
       const text = await file.text();
-      const data = JSON.parse(text);
-      const result = await exportApi.import(data);
-      setImportResult(result);
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        setImportResult(failedImport("This file isn't valid JSON. Choose a file exported from FuseMapper."));
+        return;
+      }
+      setImportResult(await exportApi.import(data));
     } catch (error) {
-      setImportResult({
-        success: false,
-        panelsImported: 0,
-        fusesImported: 0,
-        socketsImported: 0,
-        devicesImported: 0,
-        roomsImported: 0,
-        errors: [error instanceof Error ? error.message : 'Import failed'],
-      });
+      setImportResult(failedImport(error instanceof Error ? error.message : 'Import failed'));
     } finally {
       setImporting(false);
-      e.target.value = '';
+      input.value = '';
+      // Also after a failure: part of the file may have been imported.
+      queryClient.invalidateQueries();
     }
   };
+
+  const importedSome = !!importResult && (
+    importResult.panelsImported + importResult.fusesImported + importResult.socketsImported
+      + importResult.devicesImported + importResult.roomsImported > 0
+  );
 
   return (
     <>
@@ -83,9 +101,9 @@ export function SettingsPage() {
               <Download size={24} className="text-blue-600" />
             </div>
             <div className="flex-1">
-              <h4 className="font-medium text-gray-900">Export Data</h4>
+              <h3 className="font-medium text-gray-900">Export Data</h3>
               <p className="text-sm text-gray-500 mb-3">
-                Download all your panels, fuses, devices, and rooms as a JSON file.
+                Download all your panels, breakers, devices, and rooms as a JSON file.
               </p>
               <Button size="sm" onClick={handleExport} loading={exporting}>
                 <FileJson size={16} />
@@ -105,30 +123,34 @@ export function SettingsPage() {
               <Upload size={24} className="text-green-600" />
             </div>
             <div className="flex-1">
-              <h4 className="font-medium text-gray-900">Import Data</h4>
+              <h3 className="font-medium text-gray-900">Import Data</h3>
               <p className="text-sm text-gray-500 mb-3">
                 Import data from a previously exported JSON file. This will add to your
                 existing data.
               </p>
-              <label className="cursor-pointer">
-                <input
-                  type="file"
-                  accept=".json"
-                  onChange={handleImport}
-                  className="hidden"
-                  disabled={importing}
-                />
-                <span className={`btn btn-sm bg-gray-200 text-gray-900 hover:bg-gray-300 focus:ring-gray-500 ${importing ? 'opacity-50 cursor-not-allowed' : ''}`}>
-                  <FileJson size={16} />
-                  Import JSON
-                </span>
-              </label>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json"
+                onChange={handleImport}
+                className="hidden"
+              />
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => fileInputRef.current?.click()}
+                loading={importing}
+                icon={<FileJson size={16} />}
+              >
+                Import JSON
+              </Button>
             </div>
           </div>
 
           {/* Import Result */}
           {importResult && (
             <div
+              role={importResult.success ? 'status' : 'alert'}
               className={`flex items-start gap-3 p-4 rounded-lg ${
                 importResult.success ? 'bg-green-50' : 'bg-red-50'
               }`}
@@ -139,24 +161,27 @@ export function SettingsPage() {
                 <AlertCircle className="text-red-600 flex-shrink-0" size={20} />
               )}
               <div>
-                <h4
+                <h3
                   className={`font-medium ${
                     importResult.success ? 'text-green-800' : 'text-red-800'
                   }`}
                 >
-                  {importResult.success ? 'Import Successful' : 'Import Failed'}
-                </h4>
+                  {importResult.success
+                    ? 'Import Successful'
+                    : importedSome ? 'Some Items Could Not Be Imported' : 'Import Failed'}
+                </h3>
                 <div className="text-sm mt-1">
-                  {importResult.success ? (
-                    <ul className="space-y-1 text-green-700">
+                  {(importResult.success || importedSome) && (
+                    <ul className={`space-y-1 ${importResult.success ? 'text-green-700' : 'text-gray-700'}`}>
                       <li>Panels imported: {importResult.panelsImported}</li>
-                      <li>Fuses imported: {importResult.fusesImported}</li>
+                      <li>Breakers imported: {importResult.fusesImported}</li>
                       <li>Sockets imported: {importResult.socketsImported}</li>
                       <li>Devices imported: {importResult.devicesImported}</li>
                       <li>Rooms imported: {importResult.roomsImported}</li>
                     </ul>
-                  ) : (
-                    <ul className="space-y-1 text-red-700">
+                  )}
+                  {!importResult.success && (
+                    <ul className="space-y-1 mt-1 text-red-700">
                       {importResult.errors.map((error, i) => (
                         <li key={i}>{error}</li>
                       ))}

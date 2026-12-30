@@ -24,7 +24,7 @@ const statusGlyph: Record<LoadStatus, string | null> = {
 
 export function StatusChip({ percent, status, totalKw, className }: StatusChipProps) {
   return (
-    <span className={clsx('mono text-xs inline-flex items-center gap-1', statusText[status], className)}>
+    <span className={clsx('mono text-xs inline-flex items-center gap-1 whitespace-nowrap', statusText[status], className)}>
       {statusGlyph[status] ? <span aria-hidden>{statusGlyph[status]}</span> : null}
       <span>{totalKw.toFixed(1)} kW</span>
       <span>·</span>

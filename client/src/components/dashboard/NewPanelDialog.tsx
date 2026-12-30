@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, ArrowLeft } from 'lucide-react';
 import { ALL_TEMPLATES } from '@fusemapper/shared';
 import type { PanelTemplate } from '@fusemapper/shared';
-import { Modal, Button, Input } from '@/components/ui';
+import { Modal, ModalActions, Button, Input } from '@/components/ui';
 import { useCreatePanelFromTemplate } from '@/hooks/usePanels';
 
 interface NewPanelDialogProps {
@@ -19,7 +19,6 @@ export function NewPanelDialog({ onClose }: NewPanelDialogProps) {
   const [selectedTemplate, setSelectedTemplate] = useState<PanelTemplate | null>(null);
   const [name, setName] = useState('');
   const [location, setLocation] = useState('');
-  const [error, setError] = useState<string | null>(null);
 
   const handleSelectTemplate = (t: PanelTemplate) => {
     setSelectedTemplate(t);
@@ -28,24 +27,24 @@ export function NewPanelDialog({ onClose }: NewPanelDialogProps) {
 
   const handleBack = () => {
     setStep('template');
-    setError(null);
   };
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const handleCreate = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTemplate || !name.trim()) return;
-    setError(null);
-    try {
-      const panel = await createFromTemplate.mutateAsync({
+    createFromTemplate.mutate(
+      {
         templateId: selectedTemplate.id,
         name: name.trim(),
         location: location.trim() || undefined,
-      });
-      onClose();
-      navigate(`/panels/${panel.id}`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create panel');
-    }
+      },
+      {
+        onSuccess: (panel) => {
+          onClose();
+          navigate(`/panels/${panel.id}`);
+        },
+      },
+    );
   };
 
   return (
@@ -61,7 +60,7 @@ export function NewPanelDialog({ onClose }: NewPanelDialogProps) {
               key={t.id}
               type="button"
               onClick={() => handleSelectTemplate(t)}
-              className="text-left p-4 rounded card-surface border border-hairline hover:border-ink/30 focus-ring transition-colors"
+              className="flex flex-col text-left p-4 rounded card-surface border border-hairline hover:border-ink/30 focus-ring transition-colors"
             >
               <span className="block font-medium text-ink text-sm">{t.label}</span>
               <span className="block text-xs text-ink-muted mt-1 leading-relaxed">{t.description}</span>
@@ -94,6 +93,7 @@ export function NewPanelDialog({ onClose }: NewPanelDialogProps) {
             value={name}
             onChange={(e) => setName(e.target.value)}
             required
+            maxLength={100}
             autoFocus
           />
           <Input
@@ -101,20 +101,17 @@ export function NewPanelDialog({ onClose }: NewPanelDialogProps) {
             placeholder="Garage, Basement, etc."
             value={location}
             onChange={(e) => setLocation(e.target.value)}
+            maxLength={200}
           />
 
-          {error && (
-            <p className="text-sm text-status-danger">{error}</p>
-          )}
-
-          <div className="flex justify-end gap-3 pt-2">
+          <ModalActions>
             <Button type="button" variant="secondary" onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit" loading={createFromTemplate.isPending} disabled={!name.trim()}>
               Create Panel
             </Button>
-          </div>
+          </ModalActions>
         </form>
       )}
     </Modal>

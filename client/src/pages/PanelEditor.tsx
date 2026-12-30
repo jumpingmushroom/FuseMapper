@@ -1,32 +1,37 @@
 import { useParams, useNavigate } from 'react-router-dom';
 import { useRef, useState, useEffect } from 'react';
+import { flushSync } from 'react-dom';
 import { useReactToPrint } from 'react-to-print';
-import { PanelRightOpen, PanelRightClose } from 'lucide-react';
+import { Package, X } from 'lucide-react';
+import { ApiError } from '@/api/client';
 import { usePanel, useUpdatePanel, usePanelHierarchy } from '@/hooks';
-import { Button, Card, CardBody, Modal, Input, Select } from '@/components/ui';
+import { Button, Card, CardBody, LoadError, Modal, ModalActions, Input, Select } from '@/components/ui';
 import { StickyStatusBar } from '@/components/ui/StickyStatusBar';
 import { PanelTree } from '@/components/panel/PanelTree';
-import { PrintableCircuitList } from '@/components/panel/PrintableCircuitList';
+import { PrintableCircuitList, type PrintLanguage } from '@/components/panel/PrintableCircuitList';
 import { DevicePalette } from '@/components/device/DevicePalette';
 import { DndProvider } from '@/components/dnd/DndProvider';
 import { COMMON_AMPERAGES, CURVE_TYPES } from '@fusemapper/shared';
 import { getChipKind, getChipText, buildSegments, computePanelLoad } from './panel-summary';
 import type { PanelWithRows } from '@fusemapper/shared';
 
+const MAIN_AMPERAGES = [...COMMON_AMPERAGES, 125, 150, 175, 200, 225, 300, 400];
+
 export function PanelEditor() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [currentPanelId, setCurrentPanelId] = useState(id!);
-  const { data: panel, isLoading, error } = usePanel(currentPanelId);
+  const { data: panel, isLoading, error, refetch } = usePanel(currentPanelId);
   const { data: hierarchy } = usePanelHierarchy(currentPanelId);
   const updatePanel = useUpdatePanel();
   const printRef = useRef<HTMLDivElement>(null);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
+  const [printJob, setPrintJob] = useState({ language: 'no' as PrintLanguage, printedAt: new Date() });
   const [formData, setFormData] = useState({
     name: '',
     location: '',
-    mainBreakerAmperage: 63,
+    mainBreakerAmperage: null as number | null,
     mainBreakerType: 'MAIN',
     mainBreakerPoles: 2,
     mainBreakerCurveType: '',
@@ -52,7 +57,7 @@ export function PanelEditor() {
     navigate(`/panels/${panelId}`);
   };
 
-  const handlePrint = useReactToPrint({
+  const printCircuitList = useReactToPrint({
     content: () => printRef.current,
     documentTitle: panel?.name || 'Panel',
     pageStyle: `
@@ -69,12 +74,18 @@ export function PanelEditor() {
     `,
   });
 
+  const handlePrint = (language: PrintLanguage) => {
+    // The printout is a copy of the DOM, so the language must be rendered first.
+    flushSync(() => setPrintJob({ language, printedAt: new Date() }));
+    printCircuitList();
+  };
+
   const handleOpenSettings = () => {
     if (panel) {
       setFormData({
         name: panel.name,
         location: panel.location || '',
-        mainBreakerAmperage: panel.mainBreakerAmperage || 63,
+        mainBreakerAmperage: panel.mainBreakerAmperage,
         mainBreakerType: panel.mainBreakerType || 'MAIN',
         mainBreakerPoles: panel.mainBreakerPoles || 2,
         mainBreakerCurveType: panel.mainBreakerCurveType || '',
@@ -89,15 +100,16 @@ export function PanelEditor() {
     }
   };
 
-  const handleUpdateSettings = async (e: React.FormEvent) => {
+  const handleUpdateSettings = (e: React.FormEvent) => {
     e.preventDefault();
     if (!panel) return;
-    await updatePanel.mutateAsync({
+    updatePanel.mutate({
       id: panel.id,
       data: {
         name: formData.name,
         location: formData.location || null,
-        mainBreakerAmperage: formData.mainBreakerAmperage,
+        // Left out when it never was set, so editing the name does not touch it.
+        mainBreakerAmperage: formData.mainBreakerAmperage ?? (panel.mainBreakerAmperage ? null : undefined),
         mainBreakerType: formData.mainBreakerType,
         mainBreakerPoles: formData.mainBreakerPoles,
         mainBreakerCurveType: formData.mainBreakerCurveType || null,
@@ -108,8 +120,7 @@ export function PanelEditor() {
         mainBreakerColor: formData.mainBreakerColor || null,
         mainBreakerIsActive: formData.mainBreakerIsActive,
       },
-    });
-    setShowSettingsModal(false);
+    }, { onSuccess: () => setShowSettingsModal(false) });
   };
 
   if (isLoading) {
@@ -120,11 +131,14 @@ export function PanelEditor() {
     );
   }
 
-  if (error || !panel) {
+  const notFound = error instanceof ApiError && error.status === 404;
+  if (!panel && !notFound) return <LoadError onRetry={() => refetch()} />;
+
+  if (!panel || notFound) {
     return (
       <Card>
         <CardBody className="text-center py-12">
-          <h3 className="font-semibold text-gray-900 mb-2">Panel not found</h3>
+          <h1 className="font-semibold text-gray-900 mb-2">Panel not found</h1>
           <p className="text-gray-500 mb-4">
             The panel you're looking for doesn't exist or has been deleted.
           </p>
@@ -138,7 +152,7 @@ export function PanelEditor() {
   const chipKind = getChipKind(typedPanel);
   const chipText = getChipText(typedPanel);
   const segments = buildSegments(typedPanel, hierarchy);
-  const { totalKw, maxKw, loadPercent, loadStatus, overloadedCount, warningCount } =
+  const { totalKw, maxKw, loadPercent, loadStatus, overloadedCount, nearLimitCount, warningCount } =
     computePanelLoad(typedPanel);
   const showLoad = chipKind !== 'missing';
 
@@ -155,16 +169,19 @@ export function PanelEditor() {
         mainChipKind={chipKind}
         mainChipText={chipText}
         onOpenPanelSettings={handleOpenSettings}
-        onPrint={() => handlePrint()}
+        onPrint={handlePrint}
         totalKw={showLoad ? totalKw : undefined}
         maxKw={showLoad ? maxKw : undefined}
         loadPercent={showLoad ? loadPercent : undefined}
         loadStatus={showLoad ? loadStatus : undefined}
         overloadedCount={overloadedCount}
+        nearLimitCount={nearLimitCount}
         warningCount={warningCount}
       />
 
-      <div className="space-y-6 pt-4">
+      {/* Bottom padding keeps the floating buttons clear of the last row */}
+      <div className="p-6 pb-24">
+        <h1 className="sr-only">{panel.name}</h1>
         {/* Editor Layout */}
         <div className="flex gap-6 relative">
           {/* Panel Tree */}
@@ -172,36 +189,38 @@ export function PanelEditor() {
             <Card className="no-print">
               <CardBody className="p-6">
                 <PanelTree
-                  panel={panel as any}
+                  panel={typedPanel}
                   onNavigateToSubPanel={handleNavigateToSubPanel}
-                  onOpenPanelSettings={handleOpenSettings}
                 />
               </CardBody>
             </Card>
             {/* Printable Circuit List (hidden on screen, shown when printing) */}
-            <PrintableCircuitList panel={panel as any} />
+            <PrintableCircuitList panel={typedPanel} {...printJob} />
           </div>
 
           {/* Device Palette Sidebar - Desktop only */}
           {showPalette && (
             <div className="hidden lg:block w-80 flex-shrink-0 no-print">
-              <div className="sticky top-6">
+              {/* Ends above the floating Devices button, so that never covers a preset */}
+              <div className="sticky top-20 max-h-[calc(100vh-10.5rem)] overflow-y-auto p-1">
                 <DevicePalette panelId={panel.id} />
               </div>
             </div>
           )}
 
-          {/* Floating toggle button for device palette — desktop only */}
+          {/* Floating toggle for the device palette — desktop only */}
           <button
+            type="button"
             onClick={() => setShowPalette(!showPalette)}
-            className={`no-print hidden lg:block fixed bottom-6 right-6 z-30 p-3 rounded-full shadow-lg transition-colors
+            aria-expanded={showPalette}
+            className={`no-print hidden lg:inline-flex items-center gap-2 fixed bottom-6 right-6 z-30 px-4 py-2.5 rounded-full shadow-lg text-sm font-medium transition-colors focus-ring
               ${showPalette
                 ? 'bg-gray-200 text-gray-700 hover:bg-gray-300'
                 : 'bg-blue-600 text-white hover:bg-blue-700'}
             `}
-            aria-label={showPalette ? 'Hide device palette' : 'Show device palette'}
           >
-            {showPalette ? <PanelRightClose size={22} /> : <PanelRightOpen size={22} />}
+            {showPalette ? <X size={18} aria-hidden /> : <Package size={18} aria-hidden />}
+            {showPalette ? 'Hide devices' : 'Devices'}
           </button>
         </div>
       </div>
@@ -241,9 +260,9 @@ export function PanelEditor() {
                 />
                 <Select
                   label="Amperage"
-                  value={formData.mainBreakerAmperage}
-                  onChange={(e) => setFormData({ ...formData, mainBreakerAmperage: parseInt(e.target.value) })}
-                  options={[...COMMON_AMPERAGES, 80, 100, 125, 150, 175, 200, 225, 300, 400].sort((a, b) => a - b).map((a) => ({ value: a, label: `${a}A` }))}
+                  value={formData.mainBreakerAmperage ?? ''}
+                  onChange={(e) => setFormData({ ...formData, mainBreakerAmperage: e.target.value ? parseInt(e.target.value) : null })}
+                  options={[{ value: '', label: 'Not set' }, ...MAIN_AMPERAGES.map((a) => ({ value: a, label: `${a}A` }))]}
                 />
               </div>
 
@@ -320,7 +339,7 @@ export function PanelEditor() {
             </div>
           </div>
 
-          <div className="flex justify-end gap-3 pt-4">
+          <ModalActions>
             <Button
               type="button"
               variant="secondary"
@@ -331,7 +350,7 @@ export function PanelEditor() {
             <Button type="submit" loading={updatePanel.isPending}>
               Save Changes
             </Button>
-          </div>
+          </ModalActions>
         </form>
       </Modal>
     </DndProvider>

@@ -3,16 +3,19 @@ import {
   DndContext,
   DragOverlay,
   pointerWithin,
+  rectIntersection,
   KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
   type DragStartEvent,
   type DragEndEvent,
+  type CollisionDetection,
+  type Modifier,
+  type Over,
 } from '@dnd-kit/core';
-import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { useMoveDevice, useCreateDevice } from '@/hooks';
-import { DeviceCard } from '../device/DeviceCard';
+import { DeviceIcon } from '../device/DeviceIcon';
 import type { DeviceWithRoom, DevicePreset } from '@fusemapper/shared';
 
 interface DndProviderProps {
@@ -23,6 +26,36 @@ interface DndProviderProps {
 type DragItem =
   | { type: 'device'; device: DeviceWithRoom }
   | { type: 'preset'; preset: DevicePreset };
+
+// Keeps the preview just below-right of the pointer, so it never hides the drop target.
+const besidePointer: Modifier = ({ activatorEvent, active, transform }) => {
+  const start = active?.rect.current.initial;
+  if (!start || !(activatorEvent instanceof MouseEvent)) return transform;
+  return {
+    ...transform,
+    x: transform.x + activatorEvent.clientX - start.left + 12,
+    y: transform.y + activatorEvent.clientY - start.top + 12,
+  };
+};
+
+// There is no pointer during a keyboard drag, so use the preview's position then.
+const underPointerOrPreview: CollisionDetection = args =>
+  args.pointerCoordinates ? pointerWithin(args) : rectIntersection(args);
+
+const screenReaderInstructions = {
+  draggable:
+    'Press Space to pick up the device, use the arrow keys to move it, and press Space again to drop it. Press Escape to cancel.',
+};
+
+function dropTarget(over: Over): { socketId: string } | { fuseId: string } | { junctionBoxId: string } | null {
+  const data = over.data.current;
+  if (data?.type === 'socket') return { socketId: data.socketId };
+  if (data?.type === 'fuse') return { fuseId: data.fuseId };
+  if (data?.type === 'junction-box') return { junctionBoxId: data.junctionBoxId };
+  // DIN rail pill in a collapsed row
+  if (String(over.id).startsWith('pill-')) return { fuseId: String(over.id).slice('pill-'.length) };
+  return null;
+}
 
 export function DndProvider({ children, panelId }: DndProviderProps) {
   const moveDevice = useMoveDevice(panelId);
@@ -35,9 +68,7 @@ export function DndProvider({ children, panelId }: DndProviderProps) {
         distance: 5,
       },
     }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
+    useSensor(KeyboardSensor)
   );
 
   const handleDragStart = (event: DragStartEvent) => {
@@ -51,135 +82,57 @@ export function DndProvider({ children, panelId }: DndProviderProps) {
     }
   };
 
-  const handleDragEnd = async (event: DragEndEvent) => {
-    const { active, over } = event;
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
     setActiveItem(null);
-
     if (!over) return;
 
-    const overData = over.data.current;
-    const activeData = active.data.current;
+    const target = dropTarget(over);
+    if (!target) return;
 
-    // Handle drops on sockets
-    if (overData?.type === 'socket') {
-      const socketId = overData.socketId as string;
-
-      if (activeData?.type === 'device' && activeData.device) {
-        // Move existing device to socket
-        const device = activeData.device as DeviceWithRoom;
-        if (device.socketId !== socketId) {
-          await moveDevice.mutateAsync({
-            id: device.id,
-            data: { socketId, fuseId: null, junctionBoxId: null },
-          });
-        }
-      } else if (activeData?.type === 'preset' && activeData.preset) {
-        // Create new device from preset on socket
-        const preset = activeData.preset as DevicePreset;
-        await createDevice.mutateAsync({
-          socketId,
-          name: preset.name,
-          icon: preset.icon,
-          category: preset.category,
-          estimatedWattage: preset.estimatedWattage,
-        });
-      }
-    }
-
-    // Handle drops on fuses (hardwired devices)
-    else if (overData?.type === 'fuse') {
-      const fuseId = overData.fuseId as string;
-
-      if (activeData?.type === 'device' && activeData.device) {
-        // Move existing device to fuse (convert to hardwired)
-        const device = activeData.device as DeviceWithRoom;
-        if (device.fuseId !== fuseId) {
-          await moveDevice.mutateAsync({
-            id: device.id,
-            data: { fuseId, socketId: null, junctionBoxId: null },
-          });
-        }
-      } else if (activeData?.type === 'preset' && activeData.preset) {
-        // Create new hardwired device from preset
-        const preset = activeData.preset as DevicePreset;
-        await createDevice.mutateAsync({
-          fuseId,
-          name: preset.name,
-          icon: preset.icon,
-          category: preset.category,
-          estimatedWattage: preset.estimatedWattage,
-        });
-      }
-    }
-
-    // Handle drops on DIN rail pills (collapsed row view)
-    else if (typeof over.id === 'string' && over.id.startsWith('pill-')) {
-      const fuseId = over.id.replace(/^pill-/, '');
-
-      if (activeData?.type === 'device' && activeData.device) {
-        const device = activeData.device as DeviceWithRoom;
-        if (device.fuseId !== fuseId) {
-          await moveDevice.mutateAsync({
-            id: device.id,
-            data: { fuseId, socketId: null, junctionBoxId: null },
-          });
-        }
-      } else if (activeData?.type === 'preset' && activeData.preset) {
-        const preset = activeData.preset as DevicePreset;
-        await createDevice.mutateAsync({
-          fuseId,
-          name: preset.name,
-          icon: preset.icon,
-          category: preset.category,
-          estimatedWattage: preset.estimatedWattage,
-        });
-      }
-    }
-
-    // Handle drops on junction boxes
-    else if (overData?.type === 'junction-box') {
-      const junctionBoxId = overData.junctionBoxId as string;
-
-      if (activeData?.type === 'device' && activeData.device) {
-        // Move existing device to junction box (hardwired)
-        const device = activeData.device as DeviceWithRoom;
-        if (device.junctionBoxId !== junctionBoxId) {
-          await moveDevice.mutateAsync({
-            id: device.id,
-            data: { junctionBoxId, socketId: null, fuseId: null, isHardwired: true },
-          });
-        }
-      } else if (activeData?.type === 'preset' && activeData.preset) {
-        // Create new hardwired device from preset on junction box
-        const preset = activeData.preset as DevicePreset;
-        await createDevice.mutateAsync({
-          junctionBoxId,
-          name: preset.name,
-          icon: preset.icon,
-          category: preset.category,
-          estimatedWattage: preset.estimatedWattage,
-          isHardwired: true,
-        });
-      }
+    // A failed drop shows an error toast (see the mutation cache in main.tsx).
+    const { type, device, preset } = active.data.current ?? {};
+    if (type === 'device' && device) {
+      const [key, id] = Object.entries(target)[0];
+      if ((device as DeviceWithRoom)[key as keyof DeviceWithRoom] === id) return;
+      moveDevice.mutate({
+        id: device.id,
+        data: {
+          socketId: null,
+          fuseId: null,
+          junctionBoxId: null,
+          ...target,
+          ...('junctionBoxId' in target && { isHardwired: true }),
+        },
+      });
+    } else if (type === 'preset' && preset) {
+      createDevice.mutate({
+        ...target,
+        name: preset.name,
+        icon: preset.icon,
+        category: preset.category,
+        estimatedWattage: preset.estimatedWattage,
+        ...('junctionBoxId' in target && { isHardwired: true }),
+      });
     }
   };
+
+  const preview = activeItem?.type === 'device' ? activeItem.device : activeItem?.preset;
 
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={pointerWithin}
+      collisionDetection={underPointerOrPreview}
+      accessibility={{ screenReaderInstructions }}
       onDragStart={handleDragStart}
       onDragEnd={handleDragEnd}
     >
       {children}
 
-      <DragOverlay>
-        {activeItem?.type === 'device' && (
-          <DeviceCard device={activeItem.device} panelId={panelId} isDragging />
-        )}
-        {activeItem?.type === 'preset' && (
-          <div className="bg-white shadow-lg rounded-lg p-2 border-2 border-blue-500">
-            <span className="text-sm font-medium">{activeItem.preset.name}</span>
+      <DragOverlay modifiers={[besidePointer]} style={{ width: 'max-content', height: 'auto' }}>
+        {preview && (
+          <div className="flex items-center gap-1.5 bg-white shadow-lg rounded-md px-2 py-1 border-2 border-blue-500 text-xs font-medium">
+            <DeviceIcon icon={preview.icon} size={14} />
+            <span className="max-w-40 truncate">{preview.name}</span>
           </div>
         )}
       </DragOverlay>

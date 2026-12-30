@@ -20,7 +20,7 @@ export function DeviceList({ devices, panelId, compact }: DeviceListProps) {
           />
         ))}
         {devices.length > 3 && (
-          <div className="text-[9px] text-gray-400">
+          <div className="text-[9px] text-gray-500">
             +{devices.length - 3} more
           </div>
         )}
