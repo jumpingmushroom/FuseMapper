@@ -29,11 +29,19 @@ A self-hosted web application for visually mapping Norwegian/European fuse/break
 git clone https://github.com/yourusername/fusemapper.git
 cd fusemapper
 
+# Publish a port (docker-compose.yml doesn't expose one)
+cat > docker-compose.override.yml <<'EOF'
+services:
+  fusemapper:
+    ports:
+      - "3050:3000"
+EOF
+
 # Start with Docker Compose
 docker compose up -d
-
-# Access the app at http://localhost:3000
 ```
+
+Open the app at http://localhost:3050. To use another port, change `3050` in the override file.
 
 ## Development Setup
 
