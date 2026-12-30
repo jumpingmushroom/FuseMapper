@@ -21,7 +21,10 @@ const createPanelSchema = z.object({
   mainBreakerIsActive: z.boolean().optional(),
 });
 
-const updatePanelSchema = createPanelSchema.partial();
+const updatePanelSchema = createPanelSchema.partial().extend({
+  // null clears the main breaker again
+  mainBreakerAmperage: createPanelSchema.shape.mainBreakerAmperage.nullable(),
+});
 
 // Standard includes for panel queries
 const panelIncludes = {
@@ -122,7 +125,7 @@ const panelIncludes = {
 router.get('/', async (_req, res, next) => {
   try {
     const panels = await prisma.panel.findMany({
-      include: panelIncludes,
+      include: { ...panelIncludes, parentFuse: true },
       orderBy: { createdAt: 'desc' },
     });
     res.json({ data: panels, success: true });
